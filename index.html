@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="13">
-<meta name="nouveautes" content="Recettes et menus réalisés, ordre des onglets au choix, météo animée à 7 jours et messages quand quelqu’un ajoute ou retire quelque chose">
+<meta name="version" content="14">
+<meta name="nouveautes" content="Bouton pour enregistrer le lien d’une recette trouvée sur internet, et accès direct à Météociel">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -72,6 +72,7 @@ label.ch>*{margin-top:4px;font-weight:400;font-size:17px}
 .meteo{display:flex;align-items:center;gap:14px;text-align:left;padding:0;min-height:48px;width:100%}
 .meteo .t{font-size:38px;font-weight:700}
 .boite .jours{margin-top:14px}
+@container (max-height:225px){.mciel{display:none!important}}
 @container (max-height:175px){.jours{display:none!important}}
 .ed{position:absolute;inset:0;border:3px dashed var(--encre);border-radius:16px;background:color-mix(in srgb,var(--carte) 72%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .poig{position:absolute;top:0;left:0;right:0;height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--encre);color:var(--carte);font-weight:700;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -583,6 +584,18 @@ function formCherche(plats,coches){
   ouvrir(`<h2>Chercher une recette</h2><form data-f="cherche">${plats.length?`<b>Plats des menus</b>${plats.map(n=>`<label class="inter"><input type="checkbox" name="p" value="${esc(n)}" ${coches?'checked':''}>${esc(n)}</label>`).join('')}`:''}<label class="ch">${plats.length?'Ou autre chose':'Plat ou ingrédients'}<input name="q" maxlength="120" placeholder="ex. gratin courgettes" autocomplete="off"></label>
   <div class="deux"><label class="ch">Cuisson<select name="cu">${[['','Toutes'],['au four','Four'],['au micro-ondes','Micro-ondes'],['à la poêle','Poêle'],['sans cuisson','Sans cuisson']].map(([v,t])=>`<option value="${v}" ${v===(cfg.cuisson||'')?'selected':''}>${t}</option>`).join('')}</select></label><label class="ch">Chercher sur<select name="mo">${Object.entries(MOTEURS).map(([k,[n]])=>`<option value="${k}" ${k===(cfg.moteur||'google')?'selected':''}>${n}</option>`).join('')}</select></label></div>
   <div class="actions"><button class="btn p">Chercher</button><button type="button" class="btn" data-a="fermer">Fermer</button></div></form>`)}
+// Nom proposé d'après l'adresse de la page, ex. …/recette_lasagnes-maison_1234.aspx
+function nomDepuisLien(u){try{const x=new URL(u),b=decodeURIComponent(x.pathname.split('/').filter(Boolean).pop()||'').replace(/\.\w{2,5}$/,'').replace(/^recettes?[_-]/i,'').replace(/[_-]?\d{3,}$/,'').replace(/[_+-]+/g,' ').trim();return /[a-z]{3}/i.test(b)?maj(b).slice(0,120):''}catch{return ''}}
+const lienDans=t=>{const m=String(t||'').match(/https?:\/\/[^\s<>"]+/i);return m?m[0].slice(0,500):''};
+function formTrouve(nom,lien=''){
+  ouvrir(`<h2>Enregistrer la recette</h2>${lien?'':'<p>Sur la page de la recette choisie, copiez son adresse (Partager, puis Copier). Revenez ici et touchez Coller.</p>'}<form data-f="trouve"><div class="ligne"><input name="l" required value="${esc(lien)}" placeholder="Lien de la recette" aria-label="Lien de la recette" inputmode="url" autocapitalize="off" autocomplete="off"><button type="button" class="btn" data-a="collerlien">Coller</button></div>
+  <label class="ch">Nom<input name="n" required maxlength="120" value="${esc(nom||nomDepuisLien(lien))}" autocomplete="off" autocapitalize="sentences"></label><div class="actions"><button class="btn p">Enregistrer le lien</button><button type="button" class="btn" data-a="cherche">Nouvelle recherche</button><button type="button" class="btn" data-a="fermer">Fermer</button></div></form>`)}
+// Partage depuis Chrome sur Android : l'appli installée apparaît dans « Partager »
+function recevoirPartage(){
+  const q=new URLSearchParams(location.search);if(!q.has('lien')&&!q.has('texte')&&!q.has('titre'))return;
+  const l=lienDans(q.get('lien'))||lienDans(q.get('texte')),t=(q.get('titre')||'').replace(/\s*[|–-]\s*[^|–-]*$/,'').trim();
+  history.replaceState(null,'',location.pathname);if(droit('r')<2)return;
+  if(l){vue='menus';modeMenu='recettes';rendre();formTrouve(t,l)}else dire('Aucun lien trouvé dans ce partage')}
 const platsSemaine=()=>{const d=semaine||lundi(auj());return[...new Set([0,1,2,3,4,5,6].flatMap(i=>MOM.map(([m])=>repas(dec(d,i),m))).filter(Boolean).map(x=>maj(x.n)))]};
 function ficheRecette(id){
   const x=items[id],p=droit('r')>=2;
@@ -599,7 +612,7 @@ function versCourses(t){let n=0;for(const l of String(t||'').split(/\n/))if(l.tr
 const realises=()=>{const g={};for(const x of Object.values(items))if(x.t==='r'&&!x.d&&valide(x)&&fait(x)&&x.j<=auj()){const c=sansAccent(x.n),y=g[c]??={n:x.n,nb:0,j:'',ing:''};y.nb++;if(x.j>=y.j){y.j=x.j;y.n=x.n;y.ing=x.ing||y.ing}}return Object.values(g).sort((a,b)=>b.j.localeCompare(a.j))};
 function vueRecettes(){
   const q=sansAccent(filtreRec),l=recettes().filter(x=>!q||sansAccent(x.n+' '+(x.ing||'')).includes(q));
-  return `<div class="actions" style="margin:0 0 12px">${droit('r')>=2?'<button class="btn p" data-a="nouvrec">+ Ajouter une recette</button>':''}<button class="btn" data-a="cherche">Chercher sur internet</button></div>${recettes().length>5?`<input id="frec" value="${esc(filtreRec)}" placeholder="Nom ou ingrédient" aria-label="Filtrer les recettes" autocomplete="off" style="margin-bottom:12px">`:''}
+  return `<div class="actions" style="margin:0 0 12px">${droit('r')>=2?'<button class="btn p" data-a="nouvrec">+ Ajouter une recette</button>':''}<button class="btn" data-a="cherche">Chercher sur internet</button>${droit('r')>=2?'<button class="btn" data-a="trouve">Enregistrer un lien</button>':''}</div>${recettes().length>5?`<input id="frec" value="${esc(filtreRec)}" placeholder="Nom ou ingrédient" aria-label="Filtrer les recettes" autocomplete="off" style="margin-bottom:12px">`:''}
   ${l.map(x=>`<button class="rec" data-a="voirrec" data-id="${esc(x.id)}"><span><b>${esc(maj(x.n))}</b><small>${[x.ing?x.ing.split(/\n/).filter(y=>y.trim()).length+' ingrédients':'',x.l?'page web':''].filter(Boolean).join(' · ')||'À compléter'}</small></span></button>`).join('')||`<p class="doux">${filtreRec?'Aucune recette trouvée.':'Votre carnet est vide. Ajoutez une recette, ou collez le lien d’une page trouvée sur internet.'}</p>`}`}
 function vueFaits(){
   return `<p class="doux petit">Les menus passés sont gardés ici. Touchez-en un pour le remettre au menu.</p>${realises().slice(0,200).map(x=>`<button class="rec" data-a="refaire" data-n="${esc(x.n)}"><span><b>${esc(maj(x.n))}</b><small>${x.j===auj()?'Aujourd’hui':'Le '+fmt(x.j,{day:'numeric',month:'long',year:'numeric'})}${x.nb>1?`, ${x.nb} fois`:''}</small></span></button>`).join('')||'<p class="doux">Aucun menu réalisé pour le moment.</p>'}`}
@@ -687,7 +700,9 @@ function htmlMeteo(){
   if(!met||met.v!==v.ville)return `<button class="meteo" data-a="ville">Météo de ${esc(v.ville)} en attente</button>`;
   const a=met.j.find(x=>x.k===auj()),vieux=Date.now()-met.quand>108e5;
   return `<button class="meteo" data-a="ville"><span style="font-size:44px">${met.nuit&&met.c<3?met.c?'☁️':'🌙':TEMPS(met.c)[0]}</span><span class="t">${Math.round(met.t)}°</span><span>${met.nuit&&met.c===0?'Ciel dégagé':TEMPS(met.c)[1]}<br>${esc(v.ville)}${a?`<br>Pluie ${a.p??0}&nbsp;%`:''}${vieux?'<br>Relevé ancien':''}</span></button>
-  <div class="jours">${met.j.filter(x=>x.k>auj()).slice(0,7).map(x=>`<span>${fmt(x.k,{weekday:'short'}).replace('.','')}<i role="img" aria-label="${TEMPS(x.c)[1]}">${TEMPS(x.c)[0]}</i>${Math.round(x.x)}°<small>${Math.round(x.n)}°</small></span>`).join('')}</div>`}
+  <div class="jours">${met.j.filter(x=>x.k>auj()).slice(0,7).map(x=>`<span>${fmt(x.k,{weekday:'short'}).replace('.','')}<i role="img" aria-label="${TEMPS(x.c)[1]}">${TEMPS(x.c)[0]}</i>${Math.round(x.x)}°<small>${Math.round(x.n)}°</small></span>`).join('')}</div><button class="lien mciel" data-a="mciel" style="align-self:flex-end;min-height:40px">Voir sur Météociel</button>`}
+// Météociel n'autorise pas la lecture automatique : on ouvre sa page, celle de la ville si son lien est enregistré
+const mcOk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&/(^|\.)meteociel\.fr$/.test(x.hostname)?x.href:''}catch{return ''}};
 // Décor animé selon le temps qu'il fait
 function ciel(){
   if(cfg.ciel===0||!met||met.v!==reglages().ville)return '';
@@ -942,7 +957,7 @@ reglages(){
   ${sec('fon','Fond d’écran',fond.ids.length>1&&fond.iv?'Diaporama':fond.ids.length?'Photo':fond.c?'Couleur':'D’origine',`<p class="doux petit">Une photo reste fixe. Avec plusieurs, elles peuvent changer toutes seules, comme sur un ordinateur.</p>${fond.ids.length?`<div class="vign">${fond.ids.map(x=>`<div data-id="${esc(x)}"><button data-a="fsup" data-id="${esc(x)}" aria-label="Retirer cette photo">✕</button></div>`).join('')}</div>`:''}<div class="actions" style="margin-bottom:14px"><label class="btn p">Ajouter des photos<input type="file" accept="image/*" multiple data-c="fph" hidden></label>${fond.ids.length||fond.c?'<button class="btn" data-a="fond0">Fond d’origine</button>':''}</div>
    ${fond.ids.length>1?`<label class="ch">Changer de photo<select data-c="fiv">${opt([[0,'Jamais, photo fixe'],[1,'Toutes les minutes'],[5,'Toutes les 5 minutes'],[15,'Toutes les 15 minutes'],[30,'Toutes les 30 minutes'],[60,'Toutes les heures'],[1440,'Chaque jour']],fond.iv)}</select></label><label class="inter"><input type="checkbox" data-c="fal" ${fond.al?'checked':''}>Ordre aléatoire</label><div class="actions" style="margin-bottom:14px"><button class="btn" data-a="fsuiv">Photo suivante</button></div>`:''}
    ${fond.ids.length?`<label class="ch">Atténuer la photo<input type="range" min="0" max="85" value="${+fond.v}" data-c="fv"></label>`:`<div class="ligne"><input type="color" value="${coul(fond.c||'#e9efec')}" data-c="fc" aria-label="Couleur de fond"><span>Ou une couleur unie</span></div>`}<p class="doux petit">Propre à cet appareil, jamais envoyé aux autres.</p>`)}
-  ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button><label class="inter" style="margin-top:10px"><input type="checkbox" data-c="ciel" ${cfg.ciel===0?'':'checked'}>Animation selon le temps</label>`)}
+  ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button><label class="inter" style="margin-top:10px"><input type="checkbox" data-c="ciel" ${cfg.ciel===0?'':'checked'}>Animation selon le temps</label><h3>Météociel</h3><p class="doux petit">Ouvrez la page de votre ville, copiez son adresse et collez-la ici. Le bouton de la fenêtre Météo l’ouvrira directement.</p><label class="ch">Page Météociel de ${esc(reglages().ville||'votre ville')}<input data-c="mc" value="${esc(reglages().mc)}" placeholder="https://www.meteociel.fr/previsions/…" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="mciel">Ouvrir Météociel</button>`)}
   ${sec('ong','Onglets','Ordre',`<p class="doux petit">Gardez le doigt appuyé sur un onglet, puis faites-le glisser. Ou utilisez les flèches :</p>${ordreOnglets().map((v,i,l)=>`<div class="ligne"><span style="flex:1">${TITRE[v]}</span><button class="btn ic" data-a="ong" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Avancer ${TITRE[v]}">↑</button><button class="btn ic" data-a="ong" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Reculer ${TITRE[v]}">↓</button></div>`).join('')}<button class="btn" data-a="ong0">Rétablir</button>`)}
   ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose, si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé.</p>${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
   ${sec('syn','Synchronisation',synchro?'Famille n° '+numFamille():'Non reliée',synchro?`<p>Famille n° <b>${numFamille()}</b>. Ce numéro doit être <b>le même sur tous les appareils</b>. S’il est différent, l’appareil est relié à une autre famille : collez-y le lien d’accès ci-dessous.</p><p class="doux petit">${derSync?'Dernier échange à '+new Date(derSync).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Aucun échange pour le moment'}${Object.keys(sales).length?`, ${Object.keys(sales).length} changement(s) en attente`:''}</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="Lien d’accès ou invitation" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn">Changer</button></div></form><div class="actions"><button class="btn" data-a="resync">Synchroniser maintenant</button>${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil seulement</h3><p class="doux petit">À faire une seule fois, sur un seul appareil. Sur les autres, utilisez Rejoindre, sinon ils créent une famille séparée.</p><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
@@ -1121,12 +1136,14 @@ const A={
   majnon(){plusTard=aRecharger;aRecharger=0;$('#maj').hidden=true;dire('Elle s’installera à la prochaine ouverture')}, majvu(){$('#maj').hidden=true},
   ong(d){const l=ordreOnglets(),i=+d.i,j=i+ +d.n;if(l[j]){[l[i],l[j]]=[l[j],l[i]];cfg.onglets=l;saveCfg();rendre();$(`[data-a=ong][data-i="${j}"][data-n="${d.n}"]`)?.focus()}}, ong0(){delete cfg.onglets;saveCfg();rendre()},
   exnotif(){const p=membres().find(m=>m.id!==cfg.moi)?.id;afficherMsg({par:p,t:'c',sup:0,txt:phrase({x:{t:'c',n:'Pommes',q:'2 kg'},sup:0})});setTimeout(()=>afficherMsg({par:p,t:'e',sup:1,txt:phrase({x:{t:'e',n:'Dentiste',j:dec(auj(),1),h:'09:15'},sup:1})}),900);if(notif().son){audio();setTimeout(()=>{note(740,0,.35,.25);note(988,.14,.5,.25)},60)}},
+  async collerlien(){const f=$('form',dlg);try{const l=lienDans(await navigator.clipboard.readText());if(!l)return dire('Aucun lien copié pour le moment');f.l.value=l;if(!f.n.value.trim())f.n.value=nomDepuisLien(l)}catch{f.l.focus();dire('Appuyez longuement dans le champ, puis Coller')}}, trouve(){formTrouve('')},
   modemenu(d){modeMenu=d.n;rendre();scrollTo(0,0)}, cherche(){formCherche(platsSemaine(),false)}, cherche1(d){formCherche([d.n],true)},
   voirrec(d){ficheRecette(d.id)}, nouvrec(){formRecette('')}, modrec(d){formRecette(d.id)}, lienrec(d){const u=items[d.id].l;if(/^https?:\/\//i.test(u))ouvrirWeb(u)},
   planrec(d){const x=items[d.id];formPlan(x.n,x.ing)}, refaire(d){if(droit('r')<2)return;const x=realises().find(y=>y.n===d.n),c=recetteDe(d.n);formPlan(d.n,c?.ing||x?.ing)},
   coursesrec(d){const n=versCourses(items[d.id].ing);fermer();rendre();dire(`${n} ingrédient${n>1?'s':''} ajouté${n>1?'s':''} aux courses`)},
   suprec(d){confirmer(`Supprimer la recette « ${items[d.id].n} » ?`,()=>{supprimer(d.id);rendre()},'Supprimer')},
   garder(d){const x=repas(d.k,d.m);formRecette('',{n:x.n,ing:x.ing})},
+  mciel(){const v=reglages();ouvrirWeb(mcOk(v.mc)||(v.ville?'https://www.google.com/search?q='+encodeURIComponent('meteociel prévisions '+v.ville):'https://www.meteociel.fr/'))},
   copsiri(){navigator.clipboard?.writeText(adresse()).then(()=>dire('Adresse copiée')).catch(()=>dire('Copie impossible : sélectionnez le texte'))},
   acces(d){creerAcces(d.id)},
   couper(d){const n=d.id?pers(d.id).n:'l’appareil partagé';confirmer(`Couper l’accès de ${n} ? Ses appareils reliés par lien seront déconnectés et vidés dès leur prochaine connexion.`,()=>{sauver(d.id||'partage',{...(d.id?items[d.id]:items.partage),off:1,jt:undefined});rendre();dire('Accès coupé')},'Couper l’accès')},
@@ -1160,7 +1177,7 @@ const A={
   supart(d){supprimer(d.id);fermer();rendre()},
   vider(){for(const x of tous('c'))if(x.ok)supprimer(x.id);rendre()},
   supm(d){confirmer(`Retirer ${items[d.id].n} ? Ses événements restent, pour toute la famille.`,()=>{supprimer(d.id);rendre()},'Retirer')},
-  ville(){droit('m')?formVille():dire('Vous ne pouvez pas changer la ville')}, choixville(d){sauver('reglages',{...reglages(),t:'s',ville:d.n,lat:+d.lat,lon:+d.lon});fermer();rendre();meteo(1)},
+  ville(){droit('m')?formVille():dire('Vous ne pouvez pas changer la ville')}, choixville(d){sauver('reglages',{...reglages(),t:'s',ville:d.n,lat:+d.lat,lon:+d.lon,mc:reglages().ville===d.n?reglages().mc:''});fermer();rendre();meteo(1)},
   racc:formRacc,
   rs(d){const l=[...racc()];l.splice(+d.i,1);setRacc(l);formRacc()},
   rh(d){const l=[...racc()],i=+d.i;[l[i-1],l[i]]=[l[i],l[i-1]];setRacc(l);formRacc()},
@@ -1210,7 +1227,11 @@ document.addEventListener('submit',async e=>{
     if(d.pv){d.pv=1;d.m=''}if(avant&&!!avant.pv!==!!d.pv){supprimer(id);id='e'+alea(8)}
     sauver(id,{t:'e',...d,ex:avant?.ex});if(d.pv&&verrou())dire('Rappel confidentiel enregistré et masqué');fermer();jour=d.j;mois=d.j.slice(0,7);rendre()}
   else if(t==='cherche'){const q=[...new FormData(f).getAll('p'),d.q].filter(Boolean);if(!q.length)return dire('Cochez un plat ou écrivez une recherche');
-    cfg.cuisson=d.cu;cfg.moteur=d.mo;saveCfg();ouvrirWeb(MOTEURS[d.mo][1]([q.join(' '),d.cu].filter(Boolean).join(' ')))}
+    cfg.cuisson=d.cu;cfg.moteur=d.mo;saveCfg();ouvrirWeb(MOTEURS[d.mo][1]([q.join(' '),d.cu].filter(Boolean).join(' ')));if(droit('r')>=2)formTrouve(q.length===1?maj(q[0]):'');else fermer()}
+  else if(t==='trouve'){let l=lienDans(d.l)||(/^[\w-]+(\.[\w-]+)+\//.test(d.l)?'https://'+d.l:'');if(!l)return dire('Collez le lien de la page de la recette');
+    if(/(^|\.)google\.[a-z.]+$/.test(new URL(l).hostname)&&/^\/search/.test(new URL(l).pathname))return dire('C’est la page de recherche : ouvrez d’abord une recette');
+    const c=recetteDe(d.n);if(c?.l&&c.l!==l)return dire('Ce nom a déjà un lien : changez le nom');
+    if(sauver(c?.id||'k'+alea(8),c?{...items[c.id],l}:{t:'k',n:maj(d.n),l,cr:cfg.moi||''})===false)return;fermer();vue='menus';modeMenu='recettes';rendre();dire(c?'Lien ajouté à la recette':'Recette enregistrée')}
   else if(t==='recette'){if(!d.n)return;if(d.l){if(!/^https?:\/\//i.test(d.l))d.l='https://'+d.l;try{new URL(d.l)}catch{return dire('Lien incorrect')}}
     const id=f.dataset.id||'k'+alea(8);if(!f.dataset.id&&recetteDe(d.n))return dire('Une recette porte déjà ce nom');
     if(sauver(id,{t:'k',n:maj(d.n),l:d.l,ing:d.ing,et:d.et,cr:items[id]?.cr||cfg.moi||''})===false)return;fermer();modeMenu='recettes';if(vue==='menus')rendre();dire('Recette enregistrée')}
@@ -1254,12 +1275,14 @@ document.addEventListener('change',e=>{
   else if(c==='fiv'){fond.iv=+v;fond.t=Date.now();gardeFond();rendre()}
   else if(c==='fal'){fond.al=e.target.checked?1:0;gardeFond()}
   else if(c==='fc'){fond.c=v;gardeFond();appliquerFond();rendre()}
+  else if(c==='mc'){const u=v?mcOk(v.replace(/^http:/,'https:')):'';if(v&&!u)return dire('Collez une adresse du site meteociel.fr');if(sauver('reglages',{...reglages(),t:'s',mc:u})!==false)dire(u?'Page enregistrée':'Page retirée')}
   else if(c==='notif'){cfg.notif={...cfg.notif,[d.k]:e.target.checked?1:0};saveCfg()}
   else if(c==='ciel'){cfg.ciel=e.target.checked?1:0;saveCfg()}
   else if(c==='rn'&&v)setRayons(rayons().map(x=>x.k===d.k?{...x,n:v}:x));
   else if(c==='teinte')A.teinte({p:d.p,n:v});
   else if(e.target.name==='pv'){$('#lpv').hidden=!e.target.checked;$('#lqui').hidden=e.target.checked;const c=$('#lcr');if(c)c.hidden=e.target.checked}
   else if(e.target.name==='r'&&$('#lperso'))$('#lperso').hidden=v!=='x';
+  else if(e.target.name==='l'&&e.target.form?.dataset.f==='trouve'){const g=e.target.form.n;if(!g.value.trim())g.value=nomDepuisLien(lienDans(v))}
   else if(e.target.name==='n'&&e.target.form?.dataset.f==='repas'){const g=e.target.form.ing,c=recetteDe(v);if(c?.ing&&!g.value.trim())g.value=c.ing}
   else if(e.target.name==='rep')$('#lfin').hidden=!v;
 });
@@ -1267,7 +1290,7 @@ document.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.id===
 // Bouton retour d'Android : ferme la fenêtre, puis revient à l'accueil
 window.retour=()=>{if(vue==='menus'&&modeMenu!=='semaine'&&!dlg.open&&!al.open){modeMenu='semaine';rendre();return true}if(modeListe&&!dlg.open&&!al.open){A.finliste();return true}if(sousR&&vue==='reglages'&&!dlg.open&&!al.open){A.retourR();return true}if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
 
-appliquerFond();rendre();connecter();meteo();majWeb();verifier();brouillon();demarrerCopies();ouvrirLien();annonceVersion();
+appliquerFond();rendre();connecter();meteo();majWeb();verifier();brouillon();demarrerCopies();ouvrirLien();annonceVersion();recevoirPartage();
 N?.pret();
 if(!N&&'serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>sw=r).catch(()=>{});
 navigator.storage?.persist?.().catch(()=>{});
