@@ -2,9 +2,9 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="15">
-<meta name="nouveautes" content="Compatible avec la nouvelle appli Android : rappels même quand l’appli est fermée, dictée des articles">
-<meta name="apk" content="2">
+<meta name="version" content="16">
+<meta name="nouveautes" content="Android : notification des ajouts et retraits quand l’appli est fermée, et test des notifications">
+<meta name="apk" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -335,16 +335,16 @@ function htmlEtat(){
 const canon=o=>Array.isArray(o)?(o.length?o.map(x=>canon(x)??null):undefined):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canon(o[k])]).filter(([,v])=>v!==undefined&&v!==null)):o;
 let recus=[];
 // Retient les ajouts et retraits faits par les autres
-function noter(y,x){
+function noter(y,x,id){
   if(!['c','e','r'].includes(x.t)||cfg.moi&&x.par===cfg.moi)return;
-  if((!y||y.d)&&!x.d&&!x.ok&&valide(x))recus.push({x,par:x.par,sup:0});
-  else if(y&&!y.d&&x.d&&!y.v&&valide(y))recus.push({x:y,par:x.par,sup:1})}
+  if((!y||y.d)&&!x.d&&!x.ok&&valide(x))recus.push({id,x,par:x.par,sup:0});
+  else if(y&&!y.d&&x.d&&!y.v&&valide(y))recus.push({id,x:y,par:x.par,sup:1})}
 function fusion(id,x){
   if(x===null){if(!sales[id])delete items[id];return}
   if(typeof x==='object'&&!x.t&&typeof x.n==='string')x={t:'c',n:x.n.slice(0,300),v:1,u:1};
   if(typeof x!=='object'||!x.t)return;
   const y=items[id],trie=o=>JSON.stringify(canon(o));
-  if(!y||x.u>y.u||(x.u===y.u&&trie(x)>trie(y))){noter(y,x);items[id]=x;delete sales[id]}
+  if(!y||x.u>y.u||(x.u===y.u&&trie(x)>trie(y))){noter(y,x,id);items[id]=x;delete sales[id]}
   // Le serveur a reçu en retard une version plus ancienne : on lui renvoie la plus récente
   else if(x.u<y.u||trie(x)!==trie(y))sales[id]=1;
 }
@@ -827,9 +827,24 @@ function planifier(){
     for(const k of js){
       if(!debute(e,k))continue;
       const d=debut(e,k),c=[e.id,k,e.h||'',e.r].join('|'),q=pause[c]||d-e.r*6e4;
-      if(!vus[c]&&q>t-6e4)l.push({c,t:q,d,n:e.pv?'Rappel confidentiel':maj(e.n).slice(0,120),x:e.pv?'Ouvrez l’appli pour le voir':[long0(k)+(e.h?' à '+e.h:''),qui(e)?.n,e.lieu].filter(Boolean).join(' · ').slice(0,200)})}}
+      if(!vus[c]&&q>t-6e4)l.push({c,t:q,d,n:e.pv?'Rappel confidentiel':maj(e.n).slice(0,120),...(e.pv||pause[c]?{z:1}:{}),x:e.pv?'Ouvrez l’appli pour le voir':[long0(k)+(e.h?' à '+e.h:''),qui(e)?.n,e.lieu].filter(Boolean).join(' · ').slice(0,200)})}}
   const j=JSON.stringify(l.sort((a,b)=>a.t-b.t).slice(0,200));
-  if(j+muet!==envoye){envoye=j+muet;N.rappels(j,muet)}}
+  if(j+muet!==envoye){envoye=j+muet;N.rappels(j,muet)}
+  veiller(muet)}
+// Ce que la tablette doit savoir pour surveiller la famille quand l'appli est fermée
+let envoyeV=null;
+function veiller(muet){
+  if(!N?.veille||synchro&&!pret)return;
+  let j='';
+  if(synchro){const k={},f=notif();for(const x of['c','e','r'].flatMap(tous))if(!x.pv)k[x.id]=x.n;
+    j=JSON.stringify({a:adresse(),moi:cfg.moi||'',...(cfg.compte!=null?{compte:cfg.compte||'partage'}:{}),t:{c:!!f.c&&droit('c')>0,e:!!f.e&&droit('a')>0,r:!!f.r&&droit('r')>0},rap:rap().on,ag:droit('a')>0,jour:rap().jour,muet,k})}
+  if(j!==envoyeV){envoyeV=j;N.veille(j)}}
+window.enFond=()=>{planifier();if(al.open)silence()};
+const AIDE=[[/xiaomi|redmi|poco/i,'Dans la fiche de l’appli, activez « Démarrage automatique », puis Économiseur de batterie : « Aucune restriction ».'],[/huawei|honor/i,'Réglages, Batterie, Lancement d’applications : passez Famille en gestion manuelle et activez les trois options.'],[/samsung/i,'Dans la fiche de l’appli, Batterie : choisissez « Non restreinte ». Vérifiez aussi qu’elle n’est pas dans les applis en veille profonde.'],[/oppo|realme|oneplus|vivo/i,'Dans la fiche de l’appli, Batterie : autorisez l’activité en arrière-plan et le lancement automatique.'],[/./,'Dans la fiche de l’appli, Batterie : choisissez « Sans restriction ».']];
+function htmlFond(){
+  if(!N?.etat)return N?.notifOk?'<p>Installez la nouvelle version de l’appli Android pour recevoir les notifications appli fermée.</p>':'';
+  let e={};try{e=JSON.parse(N.etat())}catch{}
+  return `<h3>Quand l’appli est fermée</h3><p>${e.notif?'✓ Notifications autorisées':'✕ Notifications bloquées'}<br>${e.batterie&&!e.bride?'✓ Batterie sans restriction':'✕ Android peut bloquer l’appli pour économiser la batterie'}</p><div class="actions">${e.notif?'':'<button class="btn p" data-a="autnotif">Autoriser les notifications</button>'}${e.batterie&&!e.bride?'':'<button class="btn p" data-a="batterie">Lever la restriction</button>'}<button class="btn" data-a="essaifond">Tester appli fermée</button><button class="btn" data-a="fiche">Fiche de l’appli</button></div><p class="doux petit">Le test ferme l’appli : une notification arrive environ 15 secondes après. Si elle n’arrive pas : ${AIDE.find(([x])=>x.test(e.marque||'?'))[1]}</p>`}
 const long0=k=>maj(fmt(k,{weekday:'long',day:'numeric',month:'long'}));
 // Rappels arrêtés ou remis à plus tard depuis une notification
 function recolter(){
@@ -838,7 +853,7 @@ function recolter(){
   if(n){ecrire('vus',vus);ecrire('pause',pause)}}
 setInterval(planifier,36e5);
 function verifier(){
-  if(N?.rappels&&document.hidden)return;recolter();
+  if(N?.rappels&&(document.hidden||N.auPremierPlan&&!N.auPremierPlan()))return;recolter();
   if(!rap().on)return;
   const t=Date.now(),neufs=[];
   for(const e of !droit('a')?listePrives():verrou()?tous('e').concat(listePrives()):tous('e')){
@@ -898,8 +913,10 @@ function messages(debut){
   if(debut&&!lire('vsync',0)){ecrire('vsync',1);return}
   if(!l.length)return;
   const gr={};for(const a of l)(gr[[a.par||'',a.x.t,a.sup]]??=[]).push(a);
-  const g=Object.values(gr),un=a=>({par:a.par,t:a.x.t,sup:a.sup,txt:phrase(a)});
-  const m=g.flatMap(z=>z.length<=2?z.map(un):[{par:z[0].par,t:z[0].x.t,sup:z[0].sup,txt:`a ${z[0].sup?'retiré':'ajouté'} ${z.length} ${OU[z[0].x.t][3]}s ${OU[z[0].x.t][z[0].sup]}`}]);
+  const g=Object.values(gr),un=a=>({ids:[a.id],par:a.par,t:a.x.t,sup:a.sup,txt:phrase(a)});
+  const m=g.flatMap(z=>z.length<=2?z.map(un):[{ids:z.map(a=>a.id),par:z[0].par,t:z[0].x.t,sup:z[0].sup,txt:`a ${z[0].sup?'retiré':'ajouté'} ${z.length} ${OU[z[0].x.t][3]}s ${OU[z[0].x.t][z[0].sup]}`}]);
+  // Appli Android en arrière-plan : vraie notification plutôt qu'un message invisible
+  if(N?.message&&!N.auPremierPlan())return m.forEach(a=>N.message(JSON.stringify(a.ids),!!a.sup,pers(a.par)?.n||'Quelqu’un',a.txt));
   m.slice(0,4).forEach(afficherMsg);
   if(notif().son&&audio()?.state==='running'){note(740,0,.35,.25);note(988,.14,.5,.25)}}
 function afficherMsg({par,t,sup,txt}){
@@ -977,13 +994,13 @@ reglages(){
   ${droit('a')<4?'':sec('agc','Catégories de l’agenda',cats().length+' catégories',`<p class="doux petit">Leur couleur surligne les événements dans le calendrier, pour toute la famille.</p>${cats().map(x=>`<div class="ligne"><input type="color" value="${coul(x.c)}" data-c="gc" data-k="${esc(x.k)}" aria-label="Couleur de ${esc(x.n)}"><input value="${esc(x.n)}" data-c="gn" data-k="${esc(x.k)}" maxlength="30" aria-label="Nom de la catégorie"><button class="btn ic r" data-a="gsup" data-k="${esc(x.k)}" aria-label="Supprimer ${esc(x.n)}">✕</button></div>`).join('')}<form class="ligne" data-f="categorie"><input type="color" name="c" value="#7a5bd0" aria-label="Couleur"><input name="n" placeholder="Nouvelle catégorie" aria-label="Nouvelle catégorie" maxlength="30" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="g0">Rétablir les catégories d’origine</button>`)}
   ${droit('c')<3?'':sec('cou','Types de courses',rayons().length+' types',`<p class="doux petit">La liste suit cet ordre, pour toute la famille. Rangez-le comme les rayons de votre magasin.</p>${rayons().map((x,i,l)=>`<div class="ligne"><input value="${esc(x.n)}" data-c="rn" data-k="${esc(x.k)}" maxlength="40" aria-label="Nom du type"><button class="btn ic" data-a="rayd" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Monter ${esc(x.n)}">↑</button><button class="btn ic" data-a="rayd" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Descendre ${esc(x.n)}">↓</button>${x.k==='Autre'?'<span class="ic"></span>':`<button class="btn ic r" data-a="rays" data-i="${i}" aria-label="Supprimer ${esc(x.n)}">✕</button>`}</div>`).join('')}<form class="ligne" data-f="rayon"><input name="n" placeholder="Nouveau type, ex. Bricolage" aria-label="Nouveau type" maxlength="40" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="ray0">Rétablir l’ordre d’origine</button>`)}
   ${droit('c')<2||!synchro?'':sec('voix','Dicter à Siri','iPhone',`<p>Dans l’app <b>Raccourcis</b> de l’iPhone, créez un raccourci avec ces deux actions :</p><p>1. <b>Dicter du texte</b>.<br>2. <b>Obtenir le contenu de l’URL</b> : collez l’adresse ci-dessous, puis choisissez la méthode <b>POST</b> et le corps <b>JSON</b>. Ajoutez un champ <b>Texte</b> nommé <b>n</b>, avec la valeur <b>Texte dicté</b>.</p><p>Nommez-le « Ajouter aux courses ». Dites ensuite : « Dis Siri, ajouter aux courses ».</p><textarea rows="3" readonly aria-label="Adresse pour Siri">${esc(adresse())}</textarea><div class="actions"><button class="btn p" data-a="copsiri">Copier l’adresse</button></div><p class="doux petit" style="margin-top:10px">Cette adresse contient le code secret de la famille : ne la partagez pas.</p>`)}
-  ${sec('rap','Rappels',R.on?SONS[R.son]:'Désactivés',`<label class="inter"><input type="checkbox" data-c="rap" data-k="on" ${R.on?'checked':''}>Afficher les rappels sur cet appareil</label>${N?.notifOk?N.notifOk()?'<p class="doux petit">Les rappels sonnent aussi quand l’appli est fermée.</p>':'<p>Notifications bloquées : rien ne sonne quand l’appli est fermée.</p><button class="btn p" data-a="autnotif">Autoriser les notifications</button>':''}
+  ${sec('rap','Rappels',R.on?SONS[R.son]:'Désactivés',`<label class="inter"><input type="checkbox" data-c="rap" data-k="on" ${R.on?'checked':''}>Afficher les rappels sur cet appareil</label>${htmlFond()}
    <label class="ch">Rappel proposé pour un nouvel événement<select data-c="rap" data-k="def">${opt(DELAIS,R.def)}</select></label>
    <label class="ch">Sonnerie<select data-c="rap" data-k="son">${opt(Object.entries(SONS),R.son)}</select></label>
    <label class="ch">Volume<input type="range" min="5" max="100" value="${+R.vol}" data-c="rap" data-k="vol"></label>
    <label class="ch">Durée de la sonnerie<select data-c="rap" data-k="duree">${opt([[10,'10 secondes'],[30,'30 secondes'],[60,'1 minute'],[300,'5 minutes'],[0,'Jusqu’à l’arrêt']],R.duree)}</select></label>
    <label class="ch">Heure de référence des événements sans heure<input type="time" data-c="rap" data-k="jour" value="${esc(R.jour)}"></label>
-   <button class="btn p" data-a="essai">Tester le rappel</button><p class="doux petit" style="margin-top:10px">L’appli doit être ouverte à l’écran pour sonner.</p>`)}
+   <button class="btn p" data-a="essai">Tester le rappel</button><p class="doux petit" style="margin-top:10px">${N?'Ce test sonne dans l’appli ouverte.':'L’appli doit être ouverte à l’écran pour sonner.'}</p>`)}
   ${sec('conf','Confidentiel',cfg.code?.r?'Nouveau code à créer':cfg.code?'Code actif':'Sans code',`<p class="doux petit">Les événements marqués « Confidentiel » restent sur cet appareil. Avec un code, ils sont aussi masqués ici, et la fenêtre de rappel n’affiche pas leur titre.</p><div class="actions"><button class="btn p" data-a="coden">${cfg.code?.r?'Créer votre nouveau code':cfg.code?'Changer le code':'Créer un code'}</button>${cfg.code&&!cfg.code.r?`<button class="btn" data-a="codex">Retirer le code</button><button class="btn r" data-a="codeo">Code oublié</button>`:''}</div>`)}
   ${membres().length&&(proprio()||!s)?sec('pro','Propriétaire',esc(proprio()?pers(proprio().m)?.n||'Défini':'À définir'),`<p class="doux petit">Le propriétaire crée les comptes, choisit les droits et réinitialise les codes confidentiels oubliés.</p><div class="actions">${proprio()?estAdmin()?'<button class="btn p" data-a="razloin">Réinitialiser un code</button><button class="btn" data-a="proprio">Changer le mot de passe</button><button class="btn" data-a="quitadm">Quitter le mode propriétaire</button>':'<button class="btn p" data-a="modeadm">Passer en mode propriétaire</button>':'<button class="btn p" data-a="proprio">Définir le propriétaire</button>'}</div>`):''}
   ${s?'':sec('acc','Accueil','Fenêtres et couleurs',`<p class="doux petit">Déplacez, redimensionnez, colorez ou masquez chaque fenêtre.</p><div class="actions"><button class="btn p" data-a="edit">Personnaliser l’accueil</button><button class="btn" data-a="dispo0">Rétablir</button></div>`)}
@@ -992,7 +1009,7 @@ reglages(){
    ${fond.ids.length?`<label class="ch">Atténuer la photo<input type="range" min="0" max="85" value="${+fond.v}" data-c="fv"></label>`:`<div class="ligne"><input type="color" value="${coul(fond.c||'#e9efec')}" data-c="fc" aria-label="Couleur de fond"><span>Ou une couleur unie</span></div>`}<p class="doux petit">Propre à cet appareil, jamais envoyé aux autres.</p>`)}
   ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button><label class="inter" style="margin-top:10px"><input type="checkbox" data-c="ciel" ${cfg.ciel===0?'':'checked'}>Animation selon le temps</label><h3>Météociel</h3><p class="doux petit">Ouvrez la page de votre ville, copiez son adresse et collez-la ici. Le bouton de la fenêtre Météo l’ouvrira directement.</p><label class="ch">Page Météociel de ${esc(reglages().ville||'votre ville')}<input data-c="mc" value="${esc(reglages().mc)}" placeholder="https://www.meteociel.fr/previsions/…" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="mciel">Ouvrir Météociel</button>`)}
   ${sec('ong','Onglets','Ordre',`<p class="doux petit">Gardez le doigt appuyé sur un onglet, puis faites-le glisser. Ou utilisez les flèches :</p>${ordreOnglets().map((v,i,l)=>`<div class="ligne"><span style="flex:1">${TITRE[v]}</span><button class="btn ic" data-a="ong" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Avancer ${TITRE[v]}">↑</button><button class="btn ic" data-a="ong" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Reculer ${TITRE[v]}">↓</button></div>`).join('')}<button class="btn" data-a="ong0">Rétablir</button>`)}
-  ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose, si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé.</p>${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
+  ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose${N?.veille?'. Appli fermée, une notification arrive en général dans les 15 à 30 minutes':', si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé'}.</p>${htmlFond()}${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
   ${sec('syn','Synchronisation',synchro?'Famille n° '+numFamille():'Non reliée',synchro?`<p>Famille n° <b>${numFamille()}</b>. Ce numéro doit être <b>le même sur tous les appareils</b>. S’il est différent, l’appareil est relié à une autre famille : collez-y le lien d’accès ci-dessous.</p><p class="doux petit">${derSync?'Dernier échange à '+new Date(derSync).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Aucun échange pour le moment'}${Object.keys(sales).length?`, ${Object.keys(sales).length} changement(s) en attente`:''}</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="Lien d’accès ou invitation" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn">Changer</button></div></form><div class="actions"><button class="btn" data-a="resync">Synchroniser maintenant</button>${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil seulement</h3><p class="doux petit">À faire une seule fois, sur un seul appareil. Sur les autres, utilisez Rejoindre, sinon ils créent une famille séparée.</p><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
   ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les menus, les recettes, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
   ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(N?adrSite():'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli cherche une mise à jour à l’ouverture et toutes les 30 minutes. Un message vous prévient, puis elle s’actualise seule quand elle n’est pas utilisée.</p><button class="btn" data-a="chermaj">Chercher maintenant</button>'}
@@ -1123,7 +1140,7 @@ function annonceVersion(){
   const av=lire('ver',0);if(av===VERSION)return;ecrire('ver',VERSION);
   if(av?av<VERSION:synchro||Object.keys(items).length)annoncer(`Appli mise à jour : version ${VERSION}`,$('meta[name=nouveautes]').content,'<button class="btn p" data-a="majvu">OK</button>')}
 // Nouvel APK nécessaire : rare, le contenu de l'appli se met à jour tout seul
-const adrApk=()=>{try{const u=new URL(adrSite()),c=u.hostname.match(/^([\w-]+)\.github\.io$/);return c?`https://github.com/${c[1]}/${u.pathname.split('/')[1]}/releases/latest`:''}catch{return ''}};
+const adrApk=()=>N&&pageAppli()?pageAppli()+'Famille.apk':'';
 function annonceApk(){if(N?.version&&N.version()<+$('meta[name=apk]').content&&adrApk()&&$('#maj').hidden)annoncer('Nouvelle appli Android','Téléchargez Famille.apk, puis ouvrez-le. Vos données restent en place.','<button class="btn p" data-a="apk">Télécharger</button><button class="btn" data-a="majvu">Plus tard</button>')}
 for(const t of['pointerdown','keydown','input'])addEventListener(t,()=>{touche=Date.now()},true);
 async function majWeb(){
@@ -1169,7 +1186,7 @@ const A={
   suprepas(d){const x=repas(d.k,d.m);confirmer(`Supprimer « ${x.n} » ?`,()=>{supprimer(idRepas(d.k,d.m));rendre()},'Supprimer')},
   async chermaj(){plusTard=0;await majWeb();if(!aRecharger)dire('Vous avez la dernière version')},
   majok(){if(al.open)return;if(dlg.open)fermer();try{sessionStorage.removeItem('maj')}catch{}$('#maj').hidden=true;copier().finally(()=>N?N.redemarrer():location.reload())},
-  majnon(){plusTard=aRecharger;aRecharger=0;$('#maj').hidden=true;dire('Elle s’installera à la prochaine ouverture')}, majvu(){$('#maj').hidden=true}, apk(){$('#maj').hidden=true;ouvrirWeb(adrApk())}, autnotif(){N.demanderNotif()}, dicter(){N.dicter()},
+  majnon(){plusTard=aRecharger;aRecharger=0;$('#maj').hidden=true;dire('Elle s’installera à la prochaine ouverture')}, majvu(){$('#maj').hidden=true}, apk(){$('#maj').hidden=true;ouvrirWeb(adrApk())}, autnotif(){N.demanderNotif()}, batterie(){N.demanderBatterie()}, fiche(){N.reglagesAppli()}, essaifond(){planifier();N.essai()}, dicter(){N.dicter()},
   ong(d){const l=ordreOnglets(),i=+d.i,j=i+ +d.n;if(l[j]){[l[i],l[j]]=[l[j],l[i]];cfg.onglets=l;saveCfg();rendre();$(`[data-a=ong][data-i="${j}"][data-n="${d.n}"]`)?.focus()}}, ong0(){delete cfg.onglets;saveCfg();rendre()},
   exnotif(){const p=membres().find(m=>m.id!==cfg.moi)?.id;afficherMsg({par:p,t:'c',sup:0,txt:phrase({x:{t:'c',n:'Pommes',q:'2 kg'},sup:0})});setTimeout(()=>afficherMsg({par:p,t:'e',sup:1,txt:phrase({x:{t:'e',n:'Dentiste',j:dec(auj(),1),h:'09:15'},sup:1})}),900);if(notif().son){audio();setTimeout(()=>{note(740,0,.35,.25);note(988,.14,.5,.25)},60)}},
   async collerlien(){const f=$('form',dlg);try{const l=lienDans(await navigator.clipboard.readText());if(!l)return dire('Aucun lien copié pour le moment');f.l.value=l;if(!f.n.value.trim())f.n.value=nomDepuisLien(l)}catch{f.l.focus();dire('Appuyez longuement dans le champ, puis Coller')}}, trouve(){formTrouve('')},
