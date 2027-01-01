@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="11">
+<meta name="version" content="12">
+<meta name="nouveautes" content="Un message annonce les mises à jour et leurs nouveautés">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -128,6 +129,10 @@ details>div{padding:2px 16px 16px}
 .legende{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:0 4px 4px}.legende button{min-height:40px;padding:4px 13px;border-radius:99px;font-size:15px;font-weight:600;border:3px solid transparent}.legende button[aria-pressed=true]{border-color:var(--encre)}
 .j .tx{display:none}
 @media(max-width:479px){.tete.ag h1{flex:1 0 100%}.tete.ag .moi{margin-right:auto}}
+/* annonce de mise à jour */
+#maj{background:var(--jaune);color:#14241f;border-radius:14px;padding:10px 14px;margin:calc(12px + env(safe-area-inset-top)) 16px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#maj div{flex:1 1 220px}#maj b{display:block}#maj .btn{background:#fff;border-color:#14241f;color:#14241f}#maj .btn.p{background:#14241f;color:#fff}
+@media(min-width:800px){#maj{margin:16px 20px 0 116px}}
 /* menus */
 .sem{display:grid;gap:10px}
 .jourm{background:var(--carte);border-radius:16px;padding:10px 14px;display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
@@ -182,6 +187,7 @@ dialog h2{font-size:22px;margin-bottom:14px}
 <body>
 <nav id="nav" aria-label="Navigation"></nav>
 <div id="fond" aria-hidden="true" hidden><i></i><i></i></div>
+<div id="maj" role="status" hidden></div>
 <main id="vue"></main>
 <dialog id="dlg"></dialog>
 <dialog id="alarme" aria-label="Rappel"></dialog>
@@ -814,7 +820,7 @@ reglages(){
   ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button>`)}
   ${sec('syn','Synchronisation',synchro?'Famille n° '+numFamille():'Non reliée',synchro?`<p>Famille n° <b>${numFamille()}</b>. Ce numéro doit être <b>le même sur tous les appareils</b>. S’il est différent, l’appareil est relié à une autre famille : collez-y le lien d’accès ci-dessous.</p><p class="doux petit">${derSync?'Dernier échange à '+new Date(derSync).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Aucun échange pour le moment'}${Object.keys(sales).length?`, ${Object.keys(sales).length} changement(s) en attente`:''}</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="Lien d’accès ou invitation" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn">Changer</button></div></form><div class="actions"><button class="btn" data-a="resync">Synchroniser maintenant</button>${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil seulement</h3><p class="doux petit">À faire une seule fois, sur un seul appareil. Sur les autres, utilisez Rejoindre, sinon ils créent une famille séparée.</p><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
   ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les menus, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
-  ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(cfg.site||'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli cherche une mise à jour à l’ouverture et toutes les 30 minutes, puis s’actualise seule quand elle n’est pas utilisée.</p>'}
+  ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(cfg.site||'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli cherche une mise à jour à l’ouverture et toutes les 30 minutes. Un message vous prévient, puis elle s’actualise seule quand elle n’est pas utilisée.</p><button class="btn" data-a="chermaj">Chercher maintenant</button>'}
    <h3>Remise à zéro</h3><button class="btn r" data-a="raz">Tout effacer sur cet appareil</button>`)}</div>`}
 };
 // Chaque onglet a ses réglages ; l'onglet Réglages ne garde que ce qui concerne toute l'appli
@@ -927,17 +933,26 @@ async function majNatif(voir){
     if(!r.ok)throw 0;
     const h=await r.text(),v=+(h.match(/<meta name="version" content="(\d+)">/)||[])[1];
     if(!v||!/<\/html>\s*$/.test(h)||!h.includes('window.Natif'))throw 0;
-    if(v>VERSION){N.installer(h,v);aRecharger=v}else if(voir)dire('Vous avez la dernière version')
+    if(v>VERSION){N.installer(h,v);nouvelle(v,h)}else if(voir)dire('Vous avez la dernière version')
   }catch{if(voir)dire('Page GitHub introuvable, ou pas de réseau')}
 }
 // Mise à jour automatique : on cherche une nouvelle version à l'ouverture et toutes les 30 minutes, puis l'appli redémarre quand personne ne s'en sert
-let sw, aRecharger=0, touche=Date.now();
+let sw, aRecharger=0, touche=Date.now(), plusTard=0;
+const nouveautes=h=>{const t=document.createElement('textarea');t.innerHTML=(h.match(/<meta name="nouveautes" content="([^"]*)">/)||[])[1]||'';return t.value.slice(0,300)};
+function annoncer(titre,texte,boutons){const m=$('#maj');m.innerHTML=`<div><b>${esc(titre)}</b>${esc(texte)}</div>${boutons}`;m.hidden=false}
+function nouvelle(v,h){
+  if(aRecharger!==v&&plusTard!==v)annoncer(`Mise à jour disponible : version ${v}`,nouveautes(h),'<button class="btn p" data-a="majok">Mettre à jour</button><button class="btn" data-a="majnon">Plus tard</button>');
+  if(plusTard!==v)aRecharger=v}
+// Après une mise à jour, on dit ce qui a changé
+function annonceVersion(){
+  const av=lire('ver',0);if(av===VERSION)return;ecrire('ver',VERSION);
+  if(av?av<VERSION:synchro||Object.keys(items).length)annoncer(`Appli mise à jour : version ${VERSION}`,$('meta[name=nouveautes]').content,'<button class="btn p" data-a="majvu">OK</button>')}
 for(const t of['pointerdown','keydown','input'])addEventListener(t,()=>{touche=Date.now()},true);
 async function majWeb(){
   if(N)return majNatif();if(!/^https?:$/.test(location.protocol))return;
   sw?.update().catch(()=>{});
   try{const r=await fetch(location.pathname.replace(/index\.html$/,'')+'index.html',{cache:'no-store'});if(!r.ok)return;const h=await r.text(),v=+(h.match(/<meta name="version" content="(\d+)">/)||[])[1];
-    if(v>VERSION&&/<\/html>\s*$/.test(h))aRecharger=v}catch{}}
+    if(v>VERSION&&/<\/html>\s*$/.test(h))nouvelle(v,h)}catch{}}
 function rechargerSiLibre(){
   if(!aRecharger||dlg.open||al.open||edition||gl||modeListe||enCours||Date.now()-touche<2e4)return;
   const f=$('#vue [data-f=article]');if(f&&[...f.elements].some(x=>x.name==='n'&&x.value))return;
@@ -974,6 +989,9 @@ const A={
     $('#f1').onclick=()=>fin(false);const b=$('#f2');if(b)b.onclick=()=>fin(true)},
   repas(d){formRepas(d.k,d.m)}, sem(d){semaine=+d.n?dec(semaine,+d.n):lundi(auj());rendre()},
   suprepas(d){const x=repas(d.k,d.m);confirmer(`Supprimer « ${x.n} » ?`,()=>{supprimer(idRepas(d.k,d.m));rendre()},'Supprimer')},
+  async chermaj(){plusTard=0;await majWeb();if(!aRecharger)dire('Vous avez la dernière version')},
+  majok(){if(al.open)return;if(dlg.open)fermer();try{sessionStorage.removeItem('maj')}catch{}$('#maj').hidden=true;copier().finally(()=>N?N.redemarrer():location.reload())},
+  majnon(){plusTard=aRecharger;aRecharger=0;$('#maj').hidden=true;dire('Elle s’installera à la prochaine ouverture')}, majvu(){$('#maj').hidden=true},
   copsiri(){navigator.clipboard?.writeText(adresse()).then(()=>dire('Adresse copiée')).catch(()=>dire('Copie impossible : sélectionnez le texte'))},
   acces(d){creerAcces(d.id)},
   couper(d){const n=d.id?pers(d.id).n:'l’appareil partagé';confirmer(`Couper l’accès de ${n} ? Ses appareils reliés par lien seront déconnectés et vidés dès leur prochaine connexion.`,()=>{sauver(d.id||'partage',{...(d.id?items[d.id]:items.partage),off:1,jt:undefined});rendre();dire('Accès coupé')},'Couper l’accès')},
@@ -1104,7 +1122,7 @@ document.addEventListener('input',e=>{const d=e.target.dataset;if(d.c==='fv'){fo
 // Bouton retour d'Android : ferme la fenêtre, puis revient à l'accueil
 window.retour=()=>{if(modeListe&&!dlg.open&&!al.open){A.finliste();return true}if(sousR&&vue==='reglages'&&!dlg.open&&!al.open){A.retourR();return true}if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
 
-appliquerFond();rendre();connecter();meteo();majWeb();verifier();brouillon();demarrerCopies();ouvrirLien();
+appliquerFond();rendre();connecter();meteo();majWeb();verifier();brouillon();demarrerCopies();ouvrirLien();annonceVersion();
 N?.pret();
 if(!N&&'serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>sw=r).catch(()=>{});
 navigator.storage?.persist?.().catch(()=>{});
