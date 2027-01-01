@@ -18,3 +18,12 @@ self.addEventListener('fetch', e => {
     } finally { clearTimeout(t); }
   })());
 });
+// Notifications envoyées par le serveur de la famille, appli fermée
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data.json() } catch {}
+  e.waitUntil(self.registration.showNotification(m.n || 'Famille', { body: m.x || 'Du nouveau dans l’appli', icon: 'icon-192.png', badge: 'icon-192.png', ...(m.tag ? { tag: m.tag } : {}) }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => { const l = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); return l.length ? l[0].focus() : self.clients.openWindow('./') })());
+});

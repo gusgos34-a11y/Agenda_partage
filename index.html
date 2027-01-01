@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="16">
-<meta name="nouveautes" content="Android : notification des ajouts et retraits quand l’appli est fermée, et test des notifications">
+<meta name="version" content="17">
+<meta name="nouveautes" content="Notifications sur iPhone quand l’appli est fermée, grâce à un petit serveur à installer une fois (Réglages, Notifications)">
 <meta name="apk" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -318,7 +318,7 @@ function sauver(id,x){
 }
 const supprimer=id=>{if(prives[id]){delete prives[id];ecrire('prives',prives)}else sauver(id,items[id].t==='c'?{...items[id],d:1}:{t:items[id].t,d:1})};
 function persister(){ecrire('items',items);ecrire('sales',sales)}
-const saveCfg=()=>ecrire('cfg',cfg);
+const saveCfg=()=>{ecrire('cfg',cfg);if(cfg.push)majAbo()};
 
 /* ---------- synchronisation (Firebase Realtime Database, API REST) ---------- */
 let flux=null, pret=false, enCours=false, etat='', relance=0;
@@ -362,7 +362,7 @@ function connecter(){
       if(ev.type==='put')for(const id in items)if(!sales[id]&&!(data&&data[id]))delete items[id];
       for(const id in data||{})fusion(id,data[id]);
     }else if(p.length===1)fusion(p[0],data);
-    persister(); pret=true; setEtat('ok'); pousser(); ranger(); rafraichir(); controler(); messages(!p.length&&ev.type==='put');
+    persister(); pret=true; setEtat('ok'); pousser(); ranger(); rafraichir(); controler(); messages(!p.length&&ev.type==='put');if(!p.length)majAbo();
   };
   f.addEventListener('put',recu); f.addEventListener('patch',recu);
   f.addEventListener('cancel',()=>{if(f===flux){f.close();pret=false;setEtat('err')}});
@@ -380,7 +380,7 @@ async function pousser(){
   try{
     const r=await fetch(adresse()+'?print=silent',{method:'PATCH',body:JSON.stringify(lot)});
     bon=r.ok;
-    if(bon){for(const id of ids)if(!items[id]||items[id].u===lot[id]?.u)delete sales[id];persister();setEtat('ok')}
+    if(bon){sonnette();for(const id of ids)if(!items[id]||items[id].u===lot[id]?.u)delete sales[id];persister();setEtat('ok')}
     else setEtat('err');
   }catch{setEtat('hors')}
   enCours=false;
@@ -400,7 +400,7 @@ function lireInvitation(s){
 function urlBase(s){try{const u=new URL(s.trim());return u.protocol==='https:'&&/\.(firebaseio\.com|firebasedatabase\.app)$/.test(u.hostname)?u.origin:null}catch{return null}}
 // Rejoindre une famille : ses réglages communs et son propriétaire priment toujours sur ceux de cet appareil
 async function rejoindre(s,garder){
-  await copier();
+  await copier();if(cfg.push)await Promise.race([desabonner(),new Promise(f=>setTimeout(f,3000))]);
   for(const id in items)if(!garder||items[id].t==='s')delete items[id];
   ecrire('vsync',0);sales={};if(!garder||s.m!=null)cfg.moi=undefined;delete cfg.adm;delete cfg.compte;delete cfg.jeton;
   if(s.m!=null){cfg.compte=s.m;cfg.moi=s.m;cfg.jeton=s.j}
@@ -928,6 +928,73 @@ function afficherMsg({par,t,sup,txt}){
   try{if(z.matches(':popover-open'))z.hidePopover();z.showPopover()}catch{}
   setTimeout(fin,7000)}
 
+/* ---------- notifications appli fermée par le serveur Cloudflare ---------- */
+// Zone à part dans la base, calculée à partir du code de la famille : abonnements, clé du serveur, sonnette
+const serveurOn=()=>!!(items.push&&!items.push.d&&items.push.k);
+const zoneS={};
+async function zone(c=synchro?.code){return zoneS[c]??=await empreinte(c,'push')}
+async function baseS(chemin,methode='GET',corps){
+  const r=await fetch(`${synchro.url}/familles/${await zone()}${chemin}.json${methode==='GET'?'':'?print=silent'}`,{method:methode,...(corps===undefined?{}:{body:JSON.stringify(corps)})});
+  if(!r.ok)throw Error(r.status);return methode==='GET'?r.json():null}
+// Prévient le serveur qu'il y a du nouveau : il ne relit la base entière que dans ce cas
+const sonnette=()=>{if(serveurOn())baseS('/cloche','PUT',Date.now()).catch(()=>{})};
+const peutPush=()=>!N&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const idAbo=()=>{if(!cfg.abo){cfg.abo='a'+alea(8);saveCfg()}return cfg.abo};
+const deB64b=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function abonner(geste){
+  if(!synchro||!serveurOn()||!peutPush()||!geste&&(!cfg.push||Notification.permission!=='granted'))return false;
+  if(geste&&await Notification.requestPermission()!=='granted'){dire('Notifications refusées : autorisez Famille dans les réglages du téléphone');return false}
+  const w=await navigator.serviceWorker.ready;let a=await w.pushManager.getSubscription();
+  if(a&&cfg.push&&cfg.push!==items.push.k){await a.unsubscribe();a=null}
+  a??=await w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:deB64b(items.push.k)});
+  const f=notif(),o={...JSON.parse(JSON.stringify(a)),m:cfg.compte??cfg.moi??'',types:['c','e','r'].filter(k=>f[k]).join('')||'-',rap:!!rap().on,jour:rap().jour,tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris'},j=JSON.stringify(o)+synchro.code;
+  // Renvoyé au moins une fois par jour, au cas où le serveur l'aurait retiré
+  if(!geste&&j===lire('aboj','')&&Date.now()-lire('abot',0)<864e5)return true;
+  await baseS('/abos/'+idAbo(),'PUT',o);ecrire('aboj',j);ecrire('abot',Date.now());cfg.push=items.push.k;saveCfg();return true}
+let aboT;const majAbo=()=>{if(!cfg.push)return;clearTimeout(aboT);aboT=setTimeout(()=>abonner().catch(()=>{}),1500)};
+async function desabonner(){
+  delete cfg.push;saveCfg();try{localStorage.removeItem('aboj')}catch{}
+  try{if(synchro&&cfg.abo)await baseS('/abos/'+cfg.abo,'DELETE')}catch{}
+  try{await(await(await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription())?.unsubscribe()}catch{}}
+function htmlServeur(){
+  if(!synchro)return '';
+  const on=serveurOn(),ok=peutPush();let h='';
+  if(!N){
+    if(iOS&&!autonome())h='<p>Sur iPhone, ajoutez d’abord Famille à l’écran d’accueil : Safari, Partager, Sur l’écran d’accueil.</p>';
+    else if(!on)h=`<p>${estAdmin()?'Installez d’abord le serveur de notifications ci-dessous.':'Le propriétaire doit d’abord installer le serveur de notifications.'}</p>`;
+    else if(!ok)h='<p>Ce navigateur ne permet pas les notifications. Sur iPhone, il faut iOS 16.4 ou plus récent.</p>';
+    else if(cfg.push&&Notification.permission==='granted')h='<p>✓ Cet appareil reçoit les notifications, même appli fermée, en général en moins de 2 minutes.</p><div class="actions"><button class="btn p" data-a="pushessai">Tester appli fermée</button><button class="btn r" data-a="pushoff">Désactiver ici</button></div>';
+    else h='<button class="btn p" data-a="pushon">Activer sur cet appareil</button>';
+    h='<h3>Quand l’appli est fermée</h3>'+h}
+  if(estAdmin()&&(proprio()||cfg.compte==null))h+=`<h3>Serveur de notifications</h3><p class="doux petit" id="etats">${on?'Vérification…':'Gratuit, à installer une seule fois. Il prévient les iPhone quand l’appli est fermée.'}</p><div class="actions"><button class="btn${on?'':' p'}" data-a="serveur">${on?'Revoir l’installation':'Installer le serveur'}</button></div>`;
+  if(on&&estAdmin())setTimeout(etatServeur,0);
+  return h}
+async function etatServeur(){
+  let t='';try{const p=await baseS('/p/t');t=!p?'Le serveur ne s’est pas encore manifesté. Terminez l’installation.':Date.now()-p<30*6e4?`✓ Serveur en marche, vu à ${new Date(p).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:`✕ Serveur silencieux depuis le ${new Date(p).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}. Vérifiez le déclencheur chez Cloudflare.`}catch{t='État du serveur inconnu, pas de réseau.'}
+  const z=$('#etats');if(z)z.textContent=t}
+let programme='';
+async function formServeur(){
+  if(!estAdmin())return dire('Réservé au propriétaire');
+  ouvrir('<h2>Serveur de notifications</h2><p>Préparation…</p>');
+  try{
+    let cle=await baseS('/cle');
+    if(!cle?.pub||!cle.prive){
+      const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+      const v=await crypto.subtle.exportKey('jwk',k.privateKey);
+      cle={pub:btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw',k.publicKey)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),prive:{kty:v.kty,crv:v.crv,x:v.x,y:v.y,d:v.d}};
+      await baseS('/cle','PUT',cle)}
+    const q=await fetch((N?pageAppli():'')+'serveur.js',{cache:'no-store'}),m=q.ok?await q.text():'';
+    if(!m.includes("'__CODE__'")||!m.includes('async scheduled('))throw Error('fichier');
+    programme=m.replace("'__BASE__'",JSON.stringify(synchro.url)).replace("'__CODE__'",JSON.stringify(synchro.code)).replace("'__SITE__'",JSON.stringify(pageAppli()||synchro.url));
+    if(items.push?.k!==cle.pub&&sauver('push',{t:'s',k:cle.pub})===false)return fermer();
+  }catch(e){return ouvrir(`<h2>Serveur de notifications</h2><p>${e.message==='fichier'?'Le fichier serveur.js est introuvable sur votre page GitHub. Déposez-le avec les autres fichiers, puis réessayez.':'La base Firebase ne répond pas. Vérifiez le réseau, puis réessayez.'}</p><div class="actions"><button class="btn p" data-a="serveur">Réessayer</button><button class="btn" data-a="fermer">Fermer</button></div>`)}
+  ouvrir(`<h2>Installer le serveur</h2><p class="doux petit">Plus facile sur un ordinateur. Comptez 15 minutes.</p>
+  <h3>1. Copier le programme</h3><p>Il contient le code secret de votre famille : ne le mettez ni sur GitHub ni dans un message.</p><div class="actions"><button class="btn p" data-a="copprog">Copier le programme</button><button class="btn" data-a="opencf">Ouvrir Cloudflare</button></div><textarea id="prog" rows="3" readonly aria-label="Programme du serveur">${esc(programme)}</textarea>
+  <h3>2. Créer le Worker</h3><p>Créez un compte gratuit, puis : Workers &amp; Pages, Create, Create Worker (Hello World). Nommez-le par exemple « famille », puis Deploy.</p>
+  <h3>3. Coller le programme</h3><p>Touchez Edit code, effacez tout, collez, puis Deploy.</p>
+  <h3>4. Ajouter le déclencheur</h3><p>Dans le Worker : Settings, Triggers, Cron Triggers. Ajoutez <b>* * * * *</b> (cinq étoiles séparées par des espaces).</p>
+  <h3>5. Activer sur chaque iPhone</h3><p>Dans Famille : Réglages, Notifications, Activer sur cet appareil.</p><div class="actions"><button class="btn" data-a="fermer">Terminé</button></div>`)}
+
 /* ---------- code des rappels confidentiels (verrou d'affichage) ---------- */
 const empreinte=async(c,s)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+c)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let essais=0,bloque=0,apres=null;
@@ -946,6 +1013,7 @@ const codeVide=()=>{cfg.code={r:1,m:cfg.code.m??cfg.moi??''};ouvertJusqua=0;save
 function appliquerRaz(){
   const c=cfg.code;if(!c||c.r)return;const z=items[cleR(c.m??cfg.moi)];
   if(z&&!z.d&&z.q&&z.q!==c.z){codeVide();dire('Votre code confidentiel a été réinitialisé. Créez-en un nouveau.');rafraichir()}}
+const confirmation=t=>ouvrir(`<h2>Test lancé</h2><p>${esc(t)}</p><div class="actions"><button class="btn p" data-a="fermer">Compris</button></div>`);
 function demanderCode(f){if(cfg.code?.r)return A.coden();apres=f;ouvrir(`<h2>Code confidentiel</h2><form data-f="code">${champ('c','Votre code')}<div class="actions"><button class="btn p">Valider</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('[name=c]',dlg).focus()}
 function masquer(){ouvertJusqua=0;if(dlg.open&&$('[name=pv]:checked',dlg)&&$('form',dlg).dataset.id)fermer();if(al.open)afficherRappel(1);rafraichir()}
 
@@ -1009,7 +1077,7 @@ reglages(){
    ${fond.ids.length?`<label class="ch">Atténuer la photo<input type="range" min="0" max="85" value="${+fond.v}" data-c="fv"></label>`:`<div class="ligne"><input type="color" value="${coul(fond.c||'#e9efec')}" data-c="fc" aria-label="Couleur de fond"><span>Ou une couleur unie</span></div>`}<p class="doux petit">Propre à cet appareil, jamais envoyé aux autres.</p>`)}
   ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button><label class="inter" style="margin-top:10px"><input type="checkbox" data-c="ciel" ${cfg.ciel===0?'':'checked'}>Animation selon le temps</label><h3>Météociel</h3><p class="doux petit">Ouvrez la page de votre ville, copiez son adresse et collez-la ici. Le bouton de la fenêtre Météo l’ouvrira directement.</p><label class="ch">Page Météociel de ${esc(reglages().ville||'votre ville')}<input data-c="mc" value="${esc(reglages().mc)}" placeholder="https://www.meteociel.fr/previsions/…" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="mciel">Ouvrir Météociel</button>`)}
   ${sec('ong','Onglets','Ordre',`<p class="doux petit">Gardez le doigt appuyé sur un onglet, puis faites-le glisser. Ou utilisez les flèches :</p>${ordreOnglets().map((v,i,l)=>`<div class="ligne"><span style="flex:1">${TITRE[v]}</span><button class="btn ic" data-a="ong" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Avancer ${TITRE[v]}">↑</button><button class="btn ic" data-a="ong" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Reculer ${TITRE[v]}">↓</button></div>`).join('')}<button class="btn" data-a="ong0">Rétablir</button>`)}
-  ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose${N?.veille?'. Appli fermée, une notification arrive en général dans les 15 à 30 minutes':', si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé'}.</p>${htmlFond()}${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
+  ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose${N?.veille?'. Appli fermée, une notification arrive en général dans les 15 à 30 minutes':cfg.push?'':', si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé'}.</p>${htmlFond()}${htmlServeur()}${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
   ${sec('syn','Synchronisation',synchro?'Famille n° '+numFamille():'Non reliée',synchro?`<p>Famille n° <b>${numFamille()}</b>. Ce numéro doit être <b>le même sur tous les appareils</b>. S’il est différent, l’appareil est relié à une autre famille : collez-y le lien d’accès ci-dessous.</p><p class="doux petit">${derSync?'Dernier échange à '+new Date(derSync).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Aucun échange pour le moment'}${Object.keys(sales).length?`, ${Object.keys(sales).length} changement(s) en attente`:''}</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="Lien d’accès ou invitation" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn">Changer</button></div></form><div class="actions"><button class="btn" data-a="resync">Synchroniser maintenant</button>${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil seulement</h3><p class="doux petit">À faire une seule fois, sur un seul appareil. Sur les autres, utilisez Rejoindre, sinon ils créent une famille séparée.</p><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
   ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les menus, les recettes, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
   ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(N?adrSite():'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli cherche une mise à jour à l’ouverture et toutes les 30 minutes. Un message vous prévient, puis elle s’actualise seule quand elle n’est pas utilisée.</p><button class="btn" data-a="chermaj">Chercher maintenant</button>'}
@@ -1159,7 +1227,7 @@ function rechargerSiLibre(){
 setInterval(majWeb,18e5);
 
 /* ---------- actions ---------- */
-async function effacer(){flux?.close();clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','pause','vsync','prives','brouillon','fond'])try{localStorage.removeItem(k)}catch{}location.reload()}
+async function effacer(){flux?.close();if(cfg.push)await Promise.race([desabonner(),new Promise(f=>setTimeout(f,3000))]);clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','pause','vsync','prives','brouillon','fond','aboj','abot'])try{localStorage.removeItem(k)}catch{}location.reload()}
 const A={
   edit(){vue='accueil';edition=true;rendre();scrollTo(0,0)}, finedit(){edition=false;rendre()},
   regp(d){formPan(d.p)}, teinte(d){cfg.coul={...cfg.coul,[d.p]:d.n};saveCfg();rendre();formPan(d.p)},
@@ -1197,6 +1265,11 @@ const A={
   suprec(d){confirmer(`Supprimer la recette « ${items[d.id].n} » ?`,()=>{supprimer(d.id);rendre()},'Supprimer')},
   garder(d){const x=repas(d.k,d.m);formRecette('',{n:x.n,ing:x.ing})},
   mciel(){const v=reglages();ouvrirWeb(mcOk(v.mc)||(v.ville?'https://www.google.com/search?q='+encodeURIComponent('meteociel prévisions '+v.ville):'https://www.meteociel.fr/'))},
+  serveur:formServeur, opencf(){ouvrirWeb('https://dash.cloudflare.com/')},
+  copprog(){navigator.clipboard?.writeText(programme).then(()=>dire('Programme copié')).catch(()=>{$('#prog').focus();$('#prog').select();dire('Copiez le texte sélectionné')})},
+  async pushon(){try{if(await abonner(1)){dire('Notifications activées');rendre()}}catch{dire('Activation impossible. Vérifiez le réseau, puis réessayez')}},
+  pushoff(){desabonner().then(()=>{dire('Notifications désactivées ici');rendre()})},
+  async pushessai(){try{if(!await abonner(1))return;await baseS('/essai/'+idAbo(),'PUT',Date.now());confirmation('Fermez maintenant l’appli. La notification « Essai réussi » doit arriver en moins de 2 minutes. Sinon, demandez au propriétaire de vérifier le serveur.')}catch{dire('Essai impossible, pas de réseau')}},
   copsiri(){navigator.clipboard?.writeText(adresse()).then(()=>dire('Adresse copiée')).catch(()=>dire('Copie impossible : sélectionnez le texte'))},
   acces(d){creerAcces(d.id)},
   couper(d){const n=d.id?pers(d.id).n:'l’appareil partagé';confirmer(`Couper l’accès de ${n} ? Ses appareils reliés par lien seront déconnectés et vidés dès leur prochaine connexion.`,()=>{sauver(d.id||'partage',{...(d.id?items[d.id]:items.partage),off:1,jt:undefined});rendre();dire('Accès coupé')},'Couper l’accès')},
@@ -1237,7 +1310,7 @@ const A={
   ra(d){setRacc([...racc(),d.p[0]===':'?{k:d.p.slice(1),n:d.n}:{k:'app',p:d.p,n:d.n}]);formRacc();dire(d.n+' ajouté')},
   lancer(d){const r=racc()[+d.i];if(r.k==='lien')return N?N.ouvrir(r.u):window.open(r.u,'_blank','noopener');if(N&&!N.lancer(r.k==='app'?r.p:':'+r.k))dire('Application introuvable sur cet appareil')},
   inviter(){ouvrir(`<h2>Inviter un appareil</h2><p>Envoyez ce texte à la personne. Elle le colle dans Réglages, Synchronisation, Rejoindre.</p><p class="petit doux">Ce texte donne accès à l’agenda et aux courses : ne le partagez qu’en famille.</p><textarea rows="5" readonly aria-label="Invitation">${esc(invitation())}</textarea><div class="actions"><button class="btn p" id="env">Envoyer</button><button class="btn" data-a="fermer">Fermer</button></div>`);$('#env').onclick=()=>partagerTexte(invitation())},
-  delier(){confirmer('Délier cet appareil ? Il garde ses données mais ne recevra plus les changements.',()=>{synchro=null;ecrire('synchro',null);connecter();rendre()},'Délier')},
+  delier(){confirmer('Délier cet appareil ? Il garde ses données mais ne recevra plus les changements.',async()=>{if(cfg.push)await Promise.race([desabonner(),new Promise(f=>setTimeout(f,3000))]);synchro=null;ecrire('synchro',null);connecter();rendre()},'Délier')},
   sauve:partagerSauve, sauvef(){N.enregistrer(nomSauve(),contenu())}, restaure(){$('#fich').click()}, maj(){majNatif(1)}
 };
 window.dicteRecue=t=>{const f=$('#vue [data-f=article]');if(!f)return;f.n.value=maj(t.trim());f.n.dispatchEvent(new Event('input',{bubbles:true}));f.n.focus();dire('Touchez + pour ajouter')};
