@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="12">
-<meta name="nouveautes" content="Un message annonce les mises à jour et leurs nouveautés">
+<meta name="version" content="13">
+<meta name="nouveautes" content="Recettes et menus réalisés, ordre des onglets au choix, météo animée à 7 jours et messages quand quelqu’un ajoute ou retire quelque chose">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -72,7 +72,7 @@ label.ch>*{margin-top:4px;font-weight:400;font-size:17px}
 .meteo{display:flex;align-items:center;gap:14px;text-align:left;padding:0;min-height:48px;width:100%}
 .meteo .t{font-size:38px;font-weight:700}
 .boite .jours{margin-top:14px}
-@container (max-height:150px){.jours{display:none!important}}
+@container (max-height:175px){.jours{display:none!important}}
 .ed{position:absolute;inset:0;border:3px dashed var(--encre);border-radius:16px;background:color-mix(in srgb,var(--carte) 72%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .poig{position:absolute;top:0;left:0;right:0;height:48px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--encre);color:var(--carte);font-weight:700;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .ed .btn{margin-top:40px}
@@ -94,8 +94,8 @@ details>div{padding:2px 16px 16px}
 #alarme .btn.p{width:100%;min-height:64px;font-size:21px}#alarme .deux{margin-top:12px;align-items:center}
 @keyframes sonne{0%,50%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-14deg)}}
 @media(prefers-reduced-motion:reduce){#alarme .cl{animation:none}}
-.jours{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-top:1px solid var(--trait);padding-top:12px;text-align:center;font-size:15px}
-.jours b{display:block;font-size:24px;font-weight:400}
+.jours{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;border-top:1px solid var(--trait);padding-top:10px;text-align:center;font-size:15px;line-height:1.3}
+.jours span{display:flex;flex-direction:column;align-items:center}.jours i{font-style:normal;font-size:23px}.jours small{font-size:14px;color:var(--doux)}
 .apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
 .app{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:12px;font-size:14px;min-width:0;text-decoration:none;color:inherit}
 .app span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -133,6 +133,33 @@ details>div{padding:2px 16px 16px}
 #maj{background:var(--jaune);color:#14241f;border-radius:14px;padding:10px 14px;margin:calc(12px + env(safe-area-inset-top)) 16px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 #maj div{flex:1 1 220px}#maj b{display:block}#maj .btn{background:#fff;border-color:#14241f;color:#14241f}#maj .btn.p{background:#14241f;color:#fff}
 @media(min-width:800px){#maj{margin:16px 20px 0 116px}}
+/* ciel animé derrière la météo */
+.pan[data-p=meteo]>*{position:relative}.pan[data-p=meteo]>.ed{position:absolute}
+.pan[data-p=meteo]>.ciel{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size;--n:var(--encre)}
+.ciel u{position:absolute;display:block}
+.ciel .sol{right:-46px;top:-46px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,#ffd76a 0 34%,#ffcc4d55 36% 46%,transparent 62%);animation:pulse 5s ease-in-out infinite}
+.ciel .ray{right:-90px;top:-90px;width:258px;height:258px;border-radius:50%;background:repeating-conic-gradient(#ffcc4d3d 0 9deg,transparent 9deg 30deg);-webkit-mask:radial-gradient(circle,transparent 36%,#000 38%,transparent 68%);mask:radial-gradient(circle,transparent 36%,#000 38%,transparent 68%);animation:tourne 60s linear infinite}
+.ciel .lune{right:22px;top:18px;width:46px;height:46px;border-radius:50%;box-shadow:inset -13px 5px 0 0 #ffe9a8;animation:pulse 7s ease-in-out infinite}
+.ciel .eto{width:4px;height:4px;border-radius:50%;background:#ffe9a8;animation:scintille 3s ease-in-out infinite}
+.ciel .nua{width:130px;height:40px;border-radius:40px;background:var(--n);opacity:.13;animation:derive 38s linear infinite}
+.ciel .nua::before{content:"";position:absolute;left:26px;top:-26px;width:58px;height:58px;border-radius:50%;background:inherit}.ciel .nua::after{content:"";position:absolute;left:66px;top:-16px;width:42px;height:42px;border-radius:50%;background:inherit}
+.ciel .gou{top:-24px;width:2px;height:18px;border-radius:2px;background:var(--n);opacity:.34;animation:tombe .9s linear infinite}
+.ciel .flo{top:-10px;width:7px;height:7px;border-radius:50%;background:var(--n);opacity:.5;animation:neige 7s linear infinite}
+.ciel .bru{left:-30%;width:160%;height:20px;border-radius:20px;background:var(--n);opacity:.11;animation:brume 14s ease-in-out infinite alternate}
+.ciel .ecl{inset:0;background:#fff;opacity:0;animation:eclair 8s linear infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}@keyframes tourne{to{transform:rotate(360deg)}}@keyframes scintille{50%{opacity:.15}}
+@keyframes derive{from{transform:translateX(-160px)}to{transform:translateX(calc(100cqw + 40px))}}@keyframes tombe{to{transform:translate(-14px,calc(100cqh + 50px))}}
+@keyframes neige{to{transform:translate(26px,calc(100cqh + 30px))}}@keyframes brume{from{transform:translateX(-7%)}to{transform:translateX(9%)}}
+@keyframes eclair{0%,91%,94%,100%{opacity:0}92%{opacity:.5}95%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.ciel u{animation:none!important}.ciel .gou,.ciel .flo,.ciel .ecl{display:none}}
+/* messages d'ajout et de retrait */
+#notifs{position:fixed;inset:auto;top:calc(12px + env(safe-area-inset-top));right:12px;margin:0;border:0;padding:0;background:none;width:min(390px,calc(100vw - 24px));overflow:visible}
+#notifs button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;margin-bottom:8px;border-radius:14px;background:var(--carte);color:var(--encre);border:1px solid var(--trait);border-left:6px solid var(--vert);box-shadow:0 8px 26px #0004;animation:arrive .3s ease-out}
+#notifs button.sup{border-left-color:var(--rouge)}#notifs span:last-child{min-width:0;overflow-wrap:anywhere}
+@keyframes arrive{from{transform:translateY(-18px);opacity:0}}@media(prefers-reduced-motion:reduce){#notifs button{animation:none}}
+/* onglets déplaçables */
+nav button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+nav button.pris{background:var(--jaune);color:#14241f!important;border-radius:14px;transform:scale(1.07);z-index:2}
 /* menus */
 .sem{display:grid;gap:10px}
 .jourm{background:var(--carte);border-radius:16px;padding:10px 14px;display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
@@ -141,6 +168,9 @@ details>div{padding:2px 16px 16px}
 .repas small{font-size:14px;font-weight:400;color:var(--doux)}.repas.vide{background:none;border-style:dashed;font-weight:400;color:var(--doux)}
 @media(max-width:599px){.jourm{grid-template-columns:1fr 1fr}.jourm h2{grid-column:1/-1}}
 .pan .jourm{padding:4px 0;border-radius:0;background:none;outline:0;border-bottom:1px solid var(--trait)}
+.choix{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.choix .btn[aria-pressed=true]{background:var(--vert);border-color:var(--vert);color:var(--sur-vert)}
+.rec{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;text-align:left;padding:8px 14px;border-radius:14px;background:var(--carte);margin-bottom:8px}.rec span{flex:1;min-width:0;overflow-wrap:anywhere}.rec b,.rec small{display:block}.rec small{color:var(--doux);font-size:15px}
+.texte{white-space:pre-line;overflow-wrap:anywhere}
 /* liste à cocher en magasin */
 .liste .art .k{min-height:66px;font-size:21px}.liste .art .b{width:36px;height:36px;font-size:22px}
 .avance{height:12px;border-radius:9px;background:var(--trait);overflow:hidden;margin-bottom:14px}.avance i{display:block;height:100%;background:var(--vert)}
@@ -192,6 +222,7 @@ dialog h2{font-size:22px;margin-bottom:14px}
 <dialog id="dlg"></dialog>
 <dialog id="alarme" aria-label="Rappel"></dialog>
 <div id="msg" role="status" hidden></div>
+<div id="notifs" role="status" popover="manual"></div>
 <datalist id="connus"></datalist>
 <script>
 'use strict';
@@ -265,9 +296,9 @@ const peutEv=e=>e.pv||droit('a')>=3||droit('a')===2&&!!cfg.moi&&e.cr===cfg.moi;
 function permis(id,x){
   if(estAdmin())return true;const av=items[id],t=(av||x).t;
   if(id==='proprio'||id==='partage'||id.startsWith('raz_'))return false;
-  if(t==='c'){if(droit('c')>=2)return true;const{ok,d,u,...a}=av||{},{ok:o2,d:d2,u:u2,...b}=x;return droit('c')===1&&!!av&&!av.d&&JSON.stringify(canon(a))===JSON.stringify(canon(b))&&(!d2||!!av.ok)}
+  if(t==='c'){if(droit('c')>=2)return true;const{ok,d,u,par,...a}=av||{},{ok:o2,d:d2,u:u2,par:p3,...b}=x;return droit('c')===1&&!!av&&!av.d&&JSON.stringify(canon(a))===JSON.stringify(canon(b))&&(!d2||!!av.ok)}
   if(t==='e')return av?peutEv(av)&&(x.d||(x.cr||'')===(av.cr||'')):droit('a')>=2;
-  if(t==='r')return droit('r')>=2;
+  if(t==='r'||t==='k')return droit('r')>=2;
   if(t==='m')return !!av&&id===cfg.moi&&!x.d&&JSON.stringify(canon([x.p,x.off,x.jt]))===JSON.stringify(canon([av.p,av.off,av.jt]));
   if(id==='cats')return droit('a')>=4;if(id==='rayons')return droit('c')>=3;if(id==='reglages')return droit('m')>=1;
   return false}
@@ -275,6 +306,7 @@ function sauver(id,x){
   const {id:_,...v}=x;
   if(!v.pv&&!permis(id,v)){dire('Vous n’avez pas le droit de faire cette modification');return false}
   if(v.pv){for(const k in v)if(v[k]===undefined||v[k]==='')delete v[k];prives[id]=v;ecrire('prives',prives);return}
+  if(v.t==='c'||v.t==='e'||v.t==='r')v.par=cfg.moi||v.cr||'';
   v.u=Math.max(Date.now(),(items[id]?.u||0)+1);
   for(const k in v) if(v[k]===undefined||v[k]==='') delete v[k];
   items[id]=v; sales[id]=1; persister(); pousser();
@@ -296,12 +328,18 @@ function htmlEtat(){
   const e=etat||'att';return `<span id="etat" class="etat ${e==='ok'?'ok':e==='err'?'err':'att'}">${TXT[e]}</span>`}
 // Firebase trie les clés et supprime les valeurs vides : on compare sans en tenir compte
 const canon=o=>Array.isArray(o)?(o.length?o.map(x=>canon(x)??null):undefined):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canon(o[k])]).filter(([,v])=>v!==undefined&&v!==null)):o;
+let recus=[];
+// Retient les ajouts et retraits faits par les autres
+function noter(y,x){
+  if(!['c','e','r'].includes(x.t)||cfg.moi&&x.par===cfg.moi)return;
+  if((!y||y.d)&&!x.d&&!x.ok&&valide(x))recus.push({x,par:x.par,sup:0});
+  else if(y&&!y.d&&x.d&&!y.v&&valide(y))recus.push({x:y,par:x.par,sup:1})}
 function fusion(id,x){
   if(x===null){if(!sales[id])delete items[id];return}
   if(typeof x==='object'&&!x.t&&typeof x.n==='string')x={t:'c',n:x.n.slice(0,300),v:1,u:1};
   if(typeof x!=='object'||!x.t)return;
   const y=items[id],trie=o=>JSON.stringify(canon(o));
-  if(!y||x.u>y.u||(x.u===y.u&&trie(x)>trie(y))){items[id]=x;delete sales[id]}
+  if(!y||x.u>y.u||(x.u===y.u&&trie(x)>trie(y))){noter(y,x);items[id]=x;delete sales[id]}
   // Le serveur a reçu en retard une version plus ancienne : on lui renvoie la plus récente
   else if(x.u<y.u||trie(x)!==trie(y))sales[id]=1;
 }
@@ -319,7 +357,7 @@ function connecter(){
       if(ev.type==='put')for(const id in items)if(!sales[id]&&!(data&&data[id]))delete items[id];
       for(const id in data||{})fusion(id,data[id]);
     }else if(p.length===1)fusion(p[0],data);
-    persister(); pret=true; setEtat('ok'); pousser(); ranger(); rafraichir(); controler();
+    persister(); pret=true; setEtat('ok'); pousser(); ranger(); rafraichir(); controler(); messages(!p.length&&ev.type==='put');
   };
   f.addEventListener('put',recu); f.addEventListener('patch',recu);
   f.addEventListener('cancel',()=>{if(f===flux){f.close();pret=false;setEtat('err')}});
@@ -359,7 +397,7 @@ function urlBase(s){try{const u=new URL(s.trim());return u.protocol==='https:'&&
 async function rejoindre(s,garder){
   await copier();
   for(const id in items)if(!garder||items[id].t==='s')delete items[id];
-  sales={};if(!garder||s.m!=null)cfg.moi=undefined;delete cfg.adm;delete cfg.compte;delete cfg.jeton;
+  ecrire('vsync',0);sales={};if(!garder||s.m!=null)cfg.moi=undefined;delete cfg.adm;delete cfg.compte;delete cfg.jeton;
   if(s.m!=null){cfg.compte=s.m;cfg.moi=s.m;cfg.jeton=s.j}
   moiDemande=false;saveCfg();activer({url:s.url,code:s.code});dire('Appareil relié')}
 // Compte ouvert par lien : vérifié à la première synchro, puis surveillé (accès coupé = appareil vidé)
@@ -533,14 +571,47 @@ let semaine='';
 const lundi=k=>dec(k,-((dt(k).getDay()+6)%7));
 const idRepas=(k,m)=>'r'+k+m;
 const repas=(k,m)=>{const x=items[idRepas(k,m)];return x&&x.t==='r'&&!x.d&&valide(x)?x:null};
-const caseRepas=(k,m,nom)=>{const x=repas(k,m),p=droit('r')>=2;return x||p?`<button class="repas ${x?'':'vide'}" data-a="repas" data-k="${k}" data-m="${m}" aria-label="${nom}, ${esc(x?maj(x.n):'ajouter un menu')}"><small>${nom}</small><span>${x?esc(maj(x.n)):'+'}</span></button>`:`<div class="repas vide"><small>${nom}</small><span>–</span></div>`};
+const caseRepas=(k,m,nom)=>{const x=repas(k,m),p=droit('r')>=2;return x||p?`<button class="repas ${x?'':'vide'}" data-a="repas" data-k="${k}" data-m="${m}" aria-label="${nom}, ${esc(x?maj(x.n):'ajouter un menu')}"><small>${nom}${x&&fait(x)?' ✓':''}</small><span>${x?esc(maj(x.n)):'+'}</span></button>`:`<div class="repas vide"><small>${nom}</small><span>–</span></div>`};
+// Un repas passé compte comme réalisé ; on peut aussi le cocher le jour même
+const fait=x=>!!x.ok||x.j<auj();
+const recettes=()=>Object.entries(items).filter(([,x])=>x.t==='k'&&!x.d&&valide(x)).map(([id,x])=>({id,...x})).sort((a,b)=>a.n.localeCompare(b.n));
+const recetteDe=n=>recettes().find(x=>sansAccent(x.n)===sansAccent(n||''));
+let modeMenu='semaine', filtreRec='';
+const ouvrirWeb=u=>{if(N)N.ouvrir(u);else window.open(u,'_blank','noopener')};
+const MOTEURS={google:['Google',q=>'https://www.google.com/search?q='+encodeURIComponent('recette '+q)],marmiton:['Marmiton',q=>'https://www.marmiton.org/recettes/recherche.aspx?aqt='+encodeURIComponent(q)],youtube:['YouTube',q=>'https://www.youtube.com/results?search_query='+encodeURIComponent('recette '+q)]};
+function formCherche(plats,coches){
+  ouvrir(`<h2>Chercher une recette</h2><form data-f="cherche">${plats.length?`<b>Plats des menus</b>${plats.map(n=>`<label class="inter"><input type="checkbox" name="p" value="${esc(n)}" ${coches?'checked':''}>${esc(n)}</label>`).join('')}`:''}<label class="ch">${plats.length?'Ou autre chose':'Plat ou ingrédients'}<input name="q" maxlength="120" placeholder="ex. gratin courgettes" autocomplete="off"></label>
+  <div class="deux"><label class="ch">Cuisson<select name="cu">${[['','Toutes'],['au four','Four'],['au micro-ondes','Micro-ondes'],['à la poêle','Poêle'],['sans cuisson','Sans cuisson']].map(([v,t])=>`<option value="${v}" ${v===(cfg.cuisson||'')?'selected':''}>${t}</option>`).join('')}</select></label><label class="ch">Chercher sur<select name="mo">${Object.entries(MOTEURS).map(([k,[n]])=>`<option value="${k}" ${k===(cfg.moteur||'google')?'selected':''}>${n}</option>`).join('')}</select></label></div>
+  <div class="actions"><button class="btn p">Chercher</button><button type="button" class="btn" data-a="fermer">Fermer</button></div></form>`)}
+const platsSemaine=()=>{const d=semaine||lundi(auj());return[...new Set([0,1,2,3,4,5,6].flatMap(i=>MOM.map(([m])=>repas(dec(d,i),m))).filter(Boolean).map(x=>maj(x.n)))]};
+function ficheRecette(id){
+  const x=items[id],p=droit('r')>=2;
+  ouvrir(`<h2>${esc(maj(x.n))}</h2>${x.ing?`<h3>Ingrédients</h3><p class="texte">${esc(x.ing)}</p>`:''}${x.et?`<h3>Préparation</h3><p class="texte">${esc(x.et)}</p>`:''}${!x.ing&&!x.et&&!x.l?'<p class="doux">Recette vide pour le moment.</p>':''}<div class="actions">${x.l?`<button class="btn p" data-a="lienrec" data-id="${esc(id)}">Ouvrir la page</button>`:''}${p?`<button class="btn p" data-a="planrec" data-id="${esc(id)}">Mettre au menu</button>`:''}${x.ing&&droit('c')>=2?`<button class="btn" data-a="coursesrec" data-id="${esc(id)}">Ingrédients aux courses</button>`:''}${p?`<button class="btn" data-a="modrec" data-id="${esc(id)}">Modifier</button>`:''}<button class="btn" data-a="fermer">Fermer</button></div>`)}
+function formRecette(id,pre={}){
+  const x=id?items[id]:pre;
+  ouvrir(`<h2>${id?'Modifier la recette':'Nouvelle recette'}</h2><form data-f="recette" data-id="${esc(id||'')}"><label class="ch">Nom<input name="n" required maxlength="120" value="${esc(x.n)}" autocomplete="off" autocapitalize="sentences"></label>
+  <label class="ch">Lien de la page (facultatif)<input name="l" maxlength="500" value="${esc(x.l)}" placeholder="https://…" inputmode="url" autocapitalize="off" autocomplete="off"></label>
+  <label class="ch">Ingrédients, un par ligne<textarea name="ing" rows="6" maxlength="3000">${esc(x.ing)}</textarea></label><label class="ch">Préparation<textarea name="et" rows="7" maxlength="6000">${esc(x.et)}</textarea></label>
+  <div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button>${id?`<button type="button" class="btn r" data-a="suprec" data-id="${esc(id)}">Supprimer</button>`:''}</div></form>`)}
+function formPlan(n,ing){
+  ouvrir(`<h2>Mettre au menu</h2><p><b>${esc(maj(n))}</b></p><form data-f="plan" data-n="${esc(n)}"><div class="deux"><label class="ch">Jour<input type="date" name="k" required value="${auj()}"></label><label class="ch">Repas<select name="m"><option value="midi">Midi</option><option value="soir">Soir</option></select></label></div><div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('form',dlg)._ing=ing||''}
+function versCourses(t){let n=0;for(const l of String(t||'').split(/\n/))if(l.trim()){ajouterArticle(l.replace(/^\s*[-•*]\s*/,''),'','',true);n++}return n}
+const realises=()=>{const g={};for(const x of Object.values(items))if(x.t==='r'&&!x.d&&valide(x)&&fait(x)&&x.j<=auj()){const c=sansAccent(x.n),y=g[c]??={n:x.n,nb:0,j:'',ing:''};y.nb++;if(x.j>=y.j){y.j=x.j;y.n=x.n;y.ing=x.ing||y.ing}}return Object.values(g).sort((a,b)=>b.j.localeCompare(a.j))};
+function vueRecettes(){
+  const q=sansAccent(filtreRec),l=recettes().filter(x=>!q||sansAccent(x.n+' '+(x.ing||'')).includes(q));
+  return `<div class="actions" style="margin:0 0 12px">${droit('r')>=2?'<button class="btn p" data-a="nouvrec">+ Ajouter une recette</button>':''}<button class="btn" data-a="cherche">Chercher sur internet</button></div>${recettes().length>5?`<input id="frec" value="${esc(filtreRec)}" placeholder="Nom ou ingrédient" aria-label="Filtrer les recettes" autocomplete="off" style="margin-bottom:12px">`:''}
+  ${l.map(x=>`<button class="rec" data-a="voirrec" data-id="${esc(x.id)}"><span><b>${esc(maj(x.n))}</b><small>${[x.ing?x.ing.split(/\n/).filter(y=>y.trim()).length+' ingrédients':'',x.l?'page web':''].filter(Boolean).join(' · ')||'À compléter'}</small></span></button>`).join('')||`<p class="doux">${filtreRec?'Aucune recette trouvée.':'Votre carnet est vide. Ajoutez une recette, ou collez le lien d’une page trouvée sur internet.'}</p>`}`}
+function vueFaits(){
+  return `<p class="doux petit">Les menus passés sont gardés ici. Touchez-en un pour le remettre au menu.</p>${realises().slice(0,200).map(x=>`<button class="rec" data-a="refaire" data-n="${esc(x.n)}"><span><b>${esc(maj(x.n))}</b><small>${x.j===auj()?'Aujourd’hui':'Le '+fmt(x.j,{day:'numeric',month:'long',year:'numeric'})}${x.nb>1?`, ${x.nb} fois`:''}</small></span></button>`).join('')||'<p class="doux">Aucun menu réalisé pour le moment.</p>'}`}
 function formRepas(k,m){
   const x=repas(k,m),nom=MOM.find(y=>y[0]===m)[1];
-  if(droit('r')<2)return x&&ouvrir(`<h2>${esc(maj(x.n))}</h2><p>${long(k)}, ${nom.toLowerCase()}</p>${x.ing?`<p style="white-space:pre-line">${esc(x.ing)}</p>`:''}<div class="actions"><button class="btn p" data-a="fermer">Fermer</button></div>`);
-  const connus=[...new Set(Object.values(items).filter(y=>y.t==='r'&&!y.d&&valide(y)).map(y=>maj(y.n)))].slice(0,200);
+  const rec=x&&recetteDe(x.n);
+  if(droit('r')<2)return x&&ouvrir(`<h2>${esc(maj(x.n))}</h2><p>${long(k)}, ${nom.toLowerCase()}</p>${x.ing?`<p class="texte">${esc(x.ing)}</p>`:''}<div class="actions">${rec?`<button class="btn p" data-a="voirrec" data-id="${esc(rec.id)}">Voir la recette</button>`:''}<button class="btn" data-a="fermer">Fermer</button></div>`);
+  const connus=[...new Set(Object.values(items).filter(y=>(y.t==='r'||y.t==='k')&&!y.d&&valide(y)).map(y=>maj(y.n)))].slice(0,300);
   ouvrir(`<h2>${x?'Modifier le menu':'Nouveau menu'}</h2><p class="doux">${long(k)}, ${nom.toLowerCase()}</p><form data-f="repas" data-k="${k}" data-m="${m}"><label class="ch">Plat<input name="n" required maxlength="120" value="${esc(x?.n)}" list="plats" autocomplete="off" autocapitalize="sentences"></label><datalist id="plats">${connus.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
   <label class="ch">Ingrédients (facultatif, un par ligne)<textarea name="ing" rows="5" maxlength="1500" placeholder="500 g pâtes&#10;2 oignons">${esc(x?.ing)}</textarea></label>
-  ${droit('c')>=2?'<label class="inter"><input type="checkbox" name="aj" value="1">Ajouter ces ingrédients aux courses</label>':''}
+  ${droit('c')>=2?'<label class="inter"><input type="checkbox" name="aj" value="1">Ajouter ces ingrédients aux courses</label>':''}${x&&k>=auj()?`<label class="inter"><input type="checkbox" name="ok" value="1" ${x.ok?'checked':''}>Menu réalisé</label>`:''}
+  ${x?`<div class="actions" style="margin-bottom:14px">${rec?`<button type="button" class="btn" data-a="voirrec" data-id="${esc(rec.id)}">Voir la recette</button>`:`<button type="button" class="btn" data-a="cherche1" data-n="${esc(maj(x.n))}">Chercher la recette</button><button type="button" class="btn" data-a="garder" data-k="${k}" data-m="${m}">Ajouter à mes recettes</button>`}</div>`:''}
   <div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button>${x?`<button type="button" class="btn r" data-a="suprepas" data-k="${k}" data-m="${m}">Supprimer</button>`:''}</div></form>`);if(!x)$('[name=n]',dlg).focus()}
 
 /* ---------- courses ---------- */
@@ -604,9 +675,9 @@ const TEMPS=c=>c===0?['☀️','Ensoleillé']:c<3?['🌤️','Peu nuageux']:c===
 async function meteo(force){
   const v=reglages();if(!v.lat||(!force&&met&&met.v===v.ville&&Date.now()-met.quand<18e5))return;
   try{
-    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${+v.lat}&longitude=${+v.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5`);
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${+v.lat}&longitude=${+v.lon}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=8`);
     if(!r.ok)return;const d=await r.json();
-    met={v:v.ville,quand:Date.now(),t:d.current.temperature_2m,c:d.current.weather_code,j:d.daily.time.map((k,i)=>({k,c:d.daily.weather_code[i],x:d.daily.temperature_2m_max[i],n:d.daily.temperature_2m_min[i],p:d.daily.precipitation_probability_max[i]}))};
+    met={v:v.ville,quand:Date.now(),t:d.current.temperature_2m,c:d.current.weather_code,nuit:d.current.is_day===0,j:d.daily.time.map((k,i)=>({k,c:d.daily.weather_code[i],x:d.daily.temperature_2m_max[i],n:d.daily.temperature_2m_min[i],p:d.daily.precipitation_probability_max[i]}))};
     ecrire('meteo',met);if(vue==='accueil')rafraichir();
   }catch{}
 }
@@ -615,8 +686,18 @@ function htmlMeteo(){
   if(!v.ville)return '<button class="meteo" data-a="ville"><span style="font-size:30px">🌤️</span><span>Choisir la ville pour la météo</span></button>';
   if(!met||met.v!==v.ville)return `<button class="meteo" data-a="ville">Météo de ${esc(v.ville)} en attente</button>`;
   const a=met.j.find(x=>x.k===auj()),vieux=Date.now()-met.quand>108e5;
-  return `<button class="meteo" data-a="ville"><span style="font-size:44px">${TEMPS(met.c)[0]}</span><span class="t">${Math.round(met.t)}°</span><span>${TEMPS(met.c)[1]}<br>${esc(v.ville)}${a?`<br>Pluie ${a.p??0}&nbsp;%`:''}${vieux?'<br>Relevé ancien':''}</span></button>
-  <div class="jours">${met.j.filter(x=>x.k>auj()).slice(0,4).map(x=>`<span>${fmt(x.k,{weekday:'short'})}<b title="${TEMPS(x.c)[1]}">${TEMPS(x.c)[0]}</b>${Math.round(x.n)}° / ${Math.round(x.x)}°</span>`).join('')}</div>`}
+  return `<button class="meteo" data-a="ville"><span style="font-size:44px">${met.nuit&&met.c<3?met.c?'☁️':'🌙':TEMPS(met.c)[0]}</span><span class="t">${Math.round(met.t)}°</span><span>${met.nuit&&met.c===0?'Ciel dégagé':TEMPS(met.c)[1]}<br>${esc(v.ville)}${a?`<br>Pluie ${a.p??0}&nbsp;%`:''}${vieux?'<br>Relevé ancien':''}</span></button>
+  <div class="jours">${met.j.filter(x=>x.k>auj()).slice(0,7).map(x=>`<span>${fmt(x.k,{weekday:'short'}).replace('.','')}<i role="img" aria-label="${TEMPS(x.c)[1]}">${TEMPS(x.c)[0]}</i>${Math.round(x.x)}°<small>${Math.round(x.n)}°</small></span>`).join('')}</div>`}
+// Décor animé selon le temps qu'il fait
+function ciel(){
+  if(cfg.ciel===0||!met||met.v!==reglages().ville)return '';
+  const c=met.c,n=met.nuit,f=(k,nb,st)=>Array.from({length:nb},(_,i)=>`<u class="${k}" style="${st(i)}"></u>`).join('');
+  const astre=n?f('lune',1,()=>'')+f('eto',9,i=>`left:${(i*37+11)%92}%;top:${(i*23+7)%62}%;animation-delay:-${i*.7}s`):'<u class="ray"></u><u class="sol"></u>';
+  const nuages=q=>f('nua',q,i=>`top:${14+(i*29)%58}%;animation-duration:${34+i*9}s;animation-delay:-${i*13+6}s`);
+  const pluie=q=>f('gou',q,i=>`left:${(i*100/q+i*7)%104}%;animation-delay:-${(i*.137)%1.6}s;animation-duration:${.75+(i%4)*.13}s`);
+  const neige=q=>f('flo',q,i=>`left:${(i*100/q+i*11)%100}%;animation-delay:-${i*1.3}s;animation-duration:${6+(i%5)*1.3}s`);
+  const d=c===0?astre:c<3?astre+nuages(2):c===3?nuages(4):c<50?f('bru',5,i=>`top:${12+i*18}%;animation-delay:-${i*3}s`):c<60?nuages(2)+pluie(9):c<70||c>=80&&c<83?nuages(3)+pluie(22):c<87?nuages(2)+neige(20):nuages(3)+pluie(26)+'<u class="ecl"></u>';
+  return `<div class="ciel" aria-hidden="true">${d}</div>`}
 
 /* ---------- raccourcis (propres à chaque appareil) ---------- */
 const racc=()=>cfg.racc||(N?[{k:'camera',n:'Caméra'},{k:'alarme',n:'Alarmes'}]:[]).filter(r=>r.k!=='photo');
@@ -628,7 +709,7 @@ const cacheIco={};const icone=p=>cacheIco[p]??=N.icone(p);
 
 /* ---------- fenêtres de l'accueil : ordre et taille par format d'écran, couleur commune ---------- */
 const PAN={horloge:'Heure',meteo:'Météo',agenda:'Agenda',courses:'Courses',menus:'Menus',applis:'Applications'};
-const ORIG={paysage:[['horloge',4,5],['agenda',4,14],['courses',4,14],['meteo',4,9],['menus',8,8],['applis',4,8]],portrait:[['horloge',6,7],['meteo',6,7],['agenda',6,16],['courses',6,16],['menus',12,9],['applis',12,6]],tel:[['horloge',12,5],['meteo',12,7],['agenda',12,12],['courses',12,12],['menus',12,13],['applis',12,9]]};
+const ORIG={paysage:[['horloge',4,5],['agenda',4,14],['courses',4,14],['meteo',4,9],['menus',8,8],['applis',4,8]],portrait:[['horloge',6,8],['meteo',6,8],['agenda',6,16],['courses',6,16],['menus',12,9],['applis',12,6]],tel:[['horloge',12,5],['meteo',12,8],['agenda',12,12],['courses',12,12],['menus',12,13],['applis',12,9]]};
 const COUL0={horloge:'#0f5c4c',meteo:'#0f5c4c'};
 const TEINTES={'#0f5c4c':'Vert','#1f4e8c':'Bleu','#5a3d8a':'Violet','#8a2f50':'Framboise','#b5481f':'Orange','#1c2422':'Noir','#ffcc4d':'Jaune','#cfe9dc':'Vert clair','#d3e4f8':'Bleu clair','#fadcd3':'Pêche','#ffffff':'Blanc'};
 let edition=false;
@@ -646,7 +727,7 @@ function styleCoul(p){
   return `--carte:${c};--encre:${e};--doux:${m(82)};--trait:${m(26)};--creux:${m(9)};--vert:${e};--sur-vert:${c}`}
 const CONTENU={
 horloge:()=>`<div class="boite"><div class="heure" id="heure"></div><div class="date">${fmt(auj(),{weekday:'long',day:'numeric',month:'long'})}</div></div>`,
-meteo:()=>`<div class="boite">${htmlMeteo()}</div>`,
+meteo:()=>`${ciel()}<div class="boite">${htmlMeteo()}</div>`,
 agenda(){const a=auj(),d=duJour(a),q=[];
   for(let i=1;i<15&&q.length<8;i++)for(const e of duJour(dec(a,i)))if(!e.suite&&q.length<8)q.push([dec(a,i),e]);
   return `<header><h2 style="flex:1">Aujourd’hui</h2>${btnMoi()}${droit('a')<2?'':`<button class="btn p" data-a="nouv" data-k="${a}" aria-label="Nouvel événement">+ Ajouter</button>`}</header><div class="corps">${d.map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}${q.map(([k,e],i)=>(i&&q[i-1][0]===k?'':`<h3>${long(k)}</h3>`)+htmlEv(e)).join('')}</div>`},
@@ -655,6 +736,22 @@ courses(){const l=trie(tous('c').filter(x=>!x.ok));
 menus(){const a=auj();return `<header><h2>Menus</h2><button class="lien" data-v="menus">Semaine</button></header><div class="corps">${[0,1,2,3,4,5,6].map(i=>dec(a,i)).map(k=>`<div class="jourm"><h2>${long(k).replace(/ \d+ .*/,'')}</h2>${MOM.map(([m,n])=>caseRepas(k,m,n)).join('')}</div>`).join('')}</div>`},
 applis:()=>`<header><h2>Applications</h2>${htmlEtat()}</header><div class="corps"><div class="apps">${htmlRacc()}</div></div>`};
 let gl=null;
+/* ---------- ordre des onglets (propre à l'appareil) ---------- */
+const ordreOnglets=()=>{const b=simple()?['courses','agenda','menus','reglages']:['accueil','agenda','courses','menus','reglages'],c=(cfg.onglets||[]).filter(x=>b.includes(x));return[...c,...b.filter(x=>!c.includes(x))]};
+let og=null,ogFin=0;
+const prendre=()=>{if(!og||og.actif)return;og.actif=true;og.b.classList.add('pris');navigator.vibrate?.(30);try{og.b.setPointerCapture(og.id)}catch{}};
+$('#nav').addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-v]');if(!b||e.button)return;og={b,id:e.pointerId,x:e.clientX,y:e.clientY,t:setTimeout(prendre,380)}});
+addEventListener('pointermove',e=>{
+  if(!og||e.pointerId!==og.id)return;
+  if(!og.actif){const d=Math.hypot(e.clientX-og.x,e.clientY-og.y);if(d>9){if(e.pointerType==='mouse')prendre();else{clearTimeout(og.t);og=null;return}}else return}
+  const l=[...$('#nav').children],vert=getComputedStyle($('#nav')).flexDirection==='column',p=vert?e.clientY:e.clientX;
+  const apres=l.filter(x=>x!==og.b).find(x=>{const q=x.getBoundingClientRect();return p<(vert?q.top+q.height/2:q.left+q.width/2)});
+  if(apres!==og.b.nextElementSibling)$('#nav').insertBefore(og.b,apres||null)});
+for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{
+  if(!og||e.pointerId!==og.id)return;clearTimeout(og.t);const a=og.actif;og=null;
+  if(a){ogFin=Date.now();cfg.onglets=[...$('#nav').children].map(x=>x.dataset.v);saveCfg();rendre()}});
+$('#nav').addEventListener('contextmenu',e=>e.preventDefault());
+$('#nav').addEventListener('click',e=>{if(Date.now()-ogFin<400)e.stopPropagation()},true);
 addEventListener('pointerdown',e=>{
   const h=e.target.closest?.('[data-glisse],[data-taille]');if(!h||e.button)return;
   e.preventDefault();const el=h.closest('.pan');
@@ -740,6 +837,32 @@ function sonner(){silence();fin=rap().duree?Date.now()+rap().duree*1e3:Infinity;
   setTimeout(()=>{const m=$('#muet');if(m)m.hidden=rap().son==='muet'||ac?.state==='running'},400)}
 function silence(){clearInterval(boucle);boucle=0}
 
+/* ---------- messages : ajouts et retraits faits par les autres ---------- */
+const notif=()=>({c:1,e:1,r:1,son:0,...cfg.notif});
+const OU={c:['aux courses','des courses','courses','article'],e:['à l’agenda','de l’agenda','agenda','événement'],r:['aux menus','des menus','menus','menu']};
+const cleDroit={c:'c',e:'a',r:'r'};
+function phrase({x,sup}){
+  const n=maj(x.n)+(x.t==='c'&&x.q?' '+montreQ(x.q):''),q=x.t==='e'?`, ${long(x.j).toLowerCase()}${x.h?' à '+x.h:''}`:x.t==='r'?`, ${x.j===auj()?'ce':long(x.j).toLowerCase()} ${x.m==='midi'?'midi':'soir'}`:'';
+  return `a ${sup?x.t==='c'?'retiré':'supprimé':'ajouté'} « ${n} »${x.t==='c'||sup?' '+OU[x.t][sup]:''}${q}`}
+function messages(debut){
+  const l=recus.filter(a=>notif()[a.x.t]&&droit(cleDroit[a.x.t]));recus=[];
+  // La toute première synchro d'un appareil ne déclenche rien
+  if(debut&&!lire('vsync',0)){ecrire('vsync',1);return}
+  if(!l.length)return;
+  const gr={};for(const a of l)(gr[[a.par||'',a.x.t,a.sup]]??=[]).push(a);
+  const g=Object.values(gr),un=a=>({par:a.par,t:a.x.t,sup:a.sup,txt:phrase(a)});
+  const m=g.flatMap(z=>z.length<=2?z.map(un):[{par:z[0].par,t:z[0].x.t,sup:z[0].sup,txt:`a ${z[0].sup?'retiré':'ajouté'} ${z.length} ${OU[z[0].x.t][3]}s ${OU[z[0].x.t][z[0].sup]}`}]);
+  m.slice(0,4).forEach(afficherMsg);
+  if(notif().son&&audio()?.state==='running'){note(740,0,.35,.25);note(988,.14,.5,.25)}}
+function afficherMsg({par,t,sup,txt}){
+  const z=$('#notifs'),b=document.createElement('button'),p=pers(par);if(sup)b.className='sup';
+  b.innerHTML=`${p?av(p,40):''}<span><b>${esc(p?.n||'Quelqu’un')}</b> ${esc(txt)}</span>`;
+  const fin=()=>{b.remove();if(!z.children.length)try{z.hidePopover()}catch{}};
+  b.onclick=()=>{fin();if(dlg.open||al.open)return;vue=OU[t][2];sousR='';rendre();scrollTo(0,0)};
+  z.append(b);while(z.children.length>4)z.firstChild.remove();
+  try{if(z.matches(':popover-open'))z.hidePopover();z.showPopover()}catch{}
+  setTimeout(fin,7000)}
+
 /* ---------- code des rappels confidentiels (verrou d'affichage) ---------- */
 const empreinte=async(c,s)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+c)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let essais=0,bloque=0,apres=null;
@@ -788,9 +911,11 @@ agenda(){
   <div class="agenda"><section class="carte" style="padding:10px"><div class="mois">${['lun','mar','mer','jeu','ven','sam','dim'].map(x=>`<i>${x}</i>`).join('')}${g}</div><div class="legende" role="group" aria-label="Filtrer par catégorie">${cats().map(c=>`<button data-a="filtre" data-k="${esc(c.k)}" aria-pressed="${c.k===filtreG}" style="${surb(c.c)}${filtreG&&c.k!==filtreG?';opacity:.45':''}">${esc(c.n)}</button>`).join('')}</div></section>
   <section class="carte"><header><h2>${long(jour)}</h2>${droit('a')<2?'':`<button class="btn p" data-a="nouv" data-k="${jour}">+ Ajouter</button>`}</header>${duJour(jour).filter(x=>!filtreG||x.g===filtreG).map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}</section></div>`},
 menus(){
+  const ch=`<div class="choix" role="group" aria-label="Menus">${[['semaine','Semaine'],['recettes','Recettes'],['faits','Réalisés']].map(([k,n])=>`<button class="btn" data-a="modemenu" data-n="${k}" aria-pressed="${k===modeMenu}">${n}</button>`).join('')}</div>`;
+  if(modeMenu!=='semaine')return `<div class="tete"><h1>${modeMenu==='recettes'?'Recettes':'Menus réalisés'}</h1>${htmlEtat()}</div>${ch}${modeMenu==='recettes'?vueRecettes():vueFaits()}`;
   const d=semaine||=lundi(auj()),f=dec(d,6);
-  return `<div class="tete ag"><h1>${d===lundi(auj())?'Cette semaine':d===dec(lundi(auj()),7)?'Semaine prochaine':`Du ${fmt(d,{day:'numeric',month:'short'})} au ${fmt(f,{day:'numeric',month:'short'})}`}</h1>${htmlEtat()}<button class="btn ic" data-a="sem" data-n="-7" aria-label="Semaine précédente">‹</button><button class="btn" data-a="sem" data-n="0">Auj.</button><button class="btn ic" data-a="sem" data-n="7" aria-label="Semaine suivante">›</button></div>
-  <div class="sem">${[0,1,2,3,4,5,6].map(i=>dec(d,i)).map(k=>`<section class="jourm ${k===auj()?'auj':''}"><h2>${fmt(k,{weekday:'long',day:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h2>${MOM.map(([m,n])=>caseRepas(k,m,n)).join('')}</section>`).join('')}</div>`},
+  return `<div class="tete ag"><h1>${d===lundi(auj())?'Cette semaine':d===dec(lundi(auj()),7)?'Semaine prochaine':`Du ${fmt(d,{day:'numeric',month:'short'})} au ${fmt(f,{day:'numeric',month:'short'})}`}</h1>${htmlEtat()}<button class="btn ic" data-a="sem" data-n="-7" aria-label="Semaine précédente">‹</button><button class="btn" data-a="sem" data-n="0">Auj.</button><button class="btn ic" data-a="sem" data-n="7" aria-label="Semaine suivante">›</button></div>${ch}
+  <div class="sem">${[0,1,2,3,4,5,6].map(i=>dec(d,i)).map(k=>`<section class="jourm ${k===auj()?'auj':''}"><h2>${fmt(k,{weekday:'long',day:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h2>${MOM.map(([m,n])=>caseRepas(k,m,n)).join('')}</section>`).join('')}</div><button class="btn p finir" style="margin-top:14px" data-a="cherche">Chercher les recettes sur internet</button>`},
 courses(){
   if(modeListe)return listeMagasin();
   const l=trie(tous('c')),f=l.filter(x=>!x.ok),o=l.filter(x=>x.ok),ligne=ligneArt;
@@ -817,9 +942,11 @@ reglages(){
   ${sec('fon','Fond d’écran',fond.ids.length>1&&fond.iv?'Diaporama':fond.ids.length?'Photo':fond.c?'Couleur':'D’origine',`<p class="doux petit">Une photo reste fixe. Avec plusieurs, elles peuvent changer toutes seules, comme sur un ordinateur.</p>${fond.ids.length?`<div class="vign">${fond.ids.map(x=>`<div data-id="${esc(x)}"><button data-a="fsup" data-id="${esc(x)}" aria-label="Retirer cette photo">✕</button></div>`).join('')}</div>`:''}<div class="actions" style="margin-bottom:14px"><label class="btn p">Ajouter des photos<input type="file" accept="image/*" multiple data-c="fph" hidden></label>${fond.ids.length||fond.c?'<button class="btn" data-a="fond0">Fond d’origine</button>':''}</div>
    ${fond.ids.length>1?`<label class="ch">Changer de photo<select data-c="fiv">${opt([[0,'Jamais, photo fixe'],[1,'Toutes les minutes'],[5,'Toutes les 5 minutes'],[15,'Toutes les 15 minutes'],[30,'Toutes les 30 minutes'],[60,'Toutes les heures'],[1440,'Chaque jour']],fond.iv)}</select></label><label class="inter"><input type="checkbox" data-c="fal" ${fond.al?'checked':''}>Ordre aléatoire</label><div class="actions" style="margin-bottom:14px"><button class="btn" data-a="fsuiv">Photo suivante</button></div>`:''}
    ${fond.ids.length?`<label class="ch">Atténuer la photo<input type="range" min="0" max="85" value="${+fond.v}" data-c="fv"></label>`:`<div class="ligne"><input type="color" value="${coul(fond.c||'#e9efec')}" data-c="fc" aria-label="Couleur de fond"><span>Ou une couleur unie</span></div>`}<p class="doux petit">Propre à cet appareil, jamais envoyé aux autres.</p>`)}
-  ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button>`)}
+  ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button><label class="inter" style="margin-top:10px"><input type="checkbox" data-c="ciel" ${cfg.ciel===0?'':'checked'}>Animation selon le temps</label>`)}
+  ${sec('ong','Onglets','Ordre',`<p class="doux petit">Gardez le doigt appuyé sur un onglet, puis faites-le glisser. Ou utilisez les flèches :</p>${ordreOnglets().map((v,i,l)=>`<div class="ligne"><span style="flex:1">${TITRE[v]}</span><button class="btn ic" data-a="ong" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Avancer ${TITRE[v]}">↑</button><button class="btn ic" data-a="ong" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Reculer ${TITRE[v]}">↓</button></div>`).join('')}<button class="btn" data-a="ong0">Rétablir</button>`)}
+  ${sec('not','Notifications',['c','e','r'].some(k=>notif()[k])?'Actives':'Désactivées',`<p class="doux petit">Un message s’affiche quand une autre personne ajoute ou retire quelque chose, si l’appli est ouverte. À la réouverture, vous voyez ce qui a changé.</p>${[['c','Courses'],['e','Agenda'],['r','Menus'],['son','Petit son']].map(([k,n])=>`<label class="inter"><input type="checkbox" data-c="notif" data-k="${k}" ${notif()[k]?'checked':''}>${n}</label>`).join('')}<button class="btn" data-a="exnotif">Voir un exemple</button>`)}
   ${sec('syn','Synchronisation',synchro?'Famille n° '+numFamille():'Non reliée',synchro?`<p>Famille n° <b>${numFamille()}</b>. Ce numéro doit être <b>le même sur tous les appareils</b>. S’il est différent, l’appareil est relié à une autre famille : collez-y le lien d’accès ci-dessous.</p><p class="doux petit">${derSync?'Dernier échange à '+new Date(derSync).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Aucun échange pour le moment'}${Object.keys(sales).length?`, ${Object.keys(sales).length} changement(s) en attente`:''}</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="Lien d’accès ou invitation" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn">Changer</button></div></form><div class="actions"><button class="btn" data-a="resync">Synchroniser maintenant</button>${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil seulement</h3><p class="doux petit">À faire une seule fois, sur un seul appareil. Sur les autres, utilisez Rejoindre, sinon ils créent une famille séparée.</p><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
-  ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les menus, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
+  ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les menus, les recettes, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
   ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(cfg.site||'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli cherche une mise à jour à l’ouverture et toutes les 30 minutes. Un message vous prévient, puis elle s’actualise seule quand elle n’est pas utilisée.</p><button class="btn" data-a="chermaj">Chercher maintenant</button>'}
    <h3>Remise à zéro</h3><button class="btn r" data-a="raz">Tout effacer sur cet appareil</button>`)}</div>`}
 };
@@ -831,7 +958,7 @@ const ouverts=new Set();
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.s;if(k)e.target.open?ouverts.add(k):ouverts.delete(k)},true);
 function rendre(){
   if(vue!=='accueil')edition=false;if(vue!=='courses')modeListe=false;
-  const o=(simple()?['courses','agenda','menus','reglages']:['accueil','agenda','courses','menus','reglages']).filter(v=>v==='courses'?droit('c'):v==='agenda'?droit('a'):v==='menus'?droit('r'):true);
+  const o=ordreOnglets().filter(v=>v==='courses'?droit('c'):v==='agenda'?droit('a'):v==='menus'?droit('r'):true);
   if(!o.includes(vue))vue=o[0];if(vue!=='reglages')sousR='';const onglet=sousR||vue;
   $('#nav').innerHTML=o.map(v=>`<button data-v="${v}" ${v===onglet?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${SVG[v]}</svg>${TITRE[v]}</button>`).join('');
   const def={};for(const c of document.querySelectorAll('.pan .corps'))def[c.parentNode.dataset.p]=c.scrollTop;
@@ -843,7 +970,7 @@ function rendre(){
 }
 // Ne pas effacer une saisie en cours quand une modification arrive d'un autre appareil
 function rafraichir(){
-  if(gl)return;
+  if(gl||og?.actif)return;
   const a=document.activeElement;
   if(a&&$('#vue').contains(a)&&a.matches('input,select')){
     if(vue==='reglages')return;
@@ -964,7 +1091,7 @@ function rechargerSiLibre(){
 setInterval(majWeb,18e5);
 
 /* ---------- actions ---------- */
-async function effacer(){flux?.close();clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','pause','prives','brouillon','fond'])try{localStorage.removeItem(k)}catch{}location.reload()}
+async function effacer(){flux?.close();clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','pause','vsync','prives','brouillon','fond'])try{localStorage.removeItem(k)}catch{}location.reload()}
 const A={
   edit(){vue='accueil';edition=true;rendre();scrollTo(0,0)}, finedit(){edition=false;rendre()},
   regp(d){formPan(d.p)}, teinte(d){cfg.coul={...cfg.coul,[d.p]:d.n};saveCfg();rendre();formPan(d.p)},
@@ -992,6 +1119,14 @@ const A={
   async chermaj(){plusTard=0;await majWeb();if(!aRecharger)dire('Vous avez la dernière version')},
   majok(){if(al.open)return;if(dlg.open)fermer();try{sessionStorage.removeItem('maj')}catch{}$('#maj').hidden=true;copier().finally(()=>N?N.redemarrer():location.reload())},
   majnon(){plusTard=aRecharger;aRecharger=0;$('#maj').hidden=true;dire('Elle s’installera à la prochaine ouverture')}, majvu(){$('#maj').hidden=true},
+  ong(d){const l=ordreOnglets(),i=+d.i,j=i+ +d.n;if(l[j]){[l[i],l[j]]=[l[j],l[i]];cfg.onglets=l;saveCfg();rendre();$(`[data-a=ong][data-i="${j}"][data-n="${d.n}"]`)?.focus()}}, ong0(){delete cfg.onglets;saveCfg();rendre()},
+  exnotif(){const p=membres().find(m=>m.id!==cfg.moi)?.id;afficherMsg({par:p,t:'c',sup:0,txt:phrase({x:{t:'c',n:'Pommes',q:'2 kg'},sup:0})});setTimeout(()=>afficherMsg({par:p,t:'e',sup:1,txt:phrase({x:{t:'e',n:'Dentiste',j:dec(auj(),1),h:'09:15'},sup:1})}),900);if(notif().son){audio();setTimeout(()=>{note(740,0,.35,.25);note(988,.14,.5,.25)},60)}},
+  modemenu(d){modeMenu=d.n;rendre();scrollTo(0,0)}, cherche(){formCherche(platsSemaine(),false)}, cherche1(d){formCherche([d.n],true)},
+  voirrec(d){ficheRecette(d.id)}, nouvrec(){formRecette('')}, modrec(d){formRecette(d.id)}, lienrec(d){const u=items[d.id].l;if(/^https?:\/\//i.test(u))ouvrirWeb(u)},
+  planrec(d){const x=items[d.id];formPlan(x.n,x.ing)}, refaire(d){if(droit('r')<2)return;const x=realises().find(y=>y.n===d.n),c=recetteDe(d.n);formPlan(d.n,c?.ing||x?.ing)},
+  coursesrec(d){const n=versCourses(items[d.id].ing);fermer();rendre();dire(`${n} ingrédient${n>1?'s':''} ajouté${n>1?'s':''} aux courses`)},
+  suprec(d){confirmer(`Supprimer la recette « ${items[d.id].n} » ?`,()=>{supprimer(d.id);rendre()},'Supprimer')},
+  garder(d){const x=repas(d.k,d.m);formRecette('',{n:x.n,ing:x.ing})},
   copsiri(){navigator.clipboard?.writeText(adresse()).then(()=>dire('Adresse copiée')).catch(()=>dire('Copie impossible : sélectionnez le texte'))},
   acces(d){creerAcces(d.id)},
   couper(d){const n=d.id?pers(d.id).n:'l’appareil partagé';confirmer(`Couper l’accès de ${n} ? Ses appareils reliés par lien seront déconnectés et vidés dès leur prochaine connexion.`,()=>{sauver(d.id||'partage',{...(d.id?items[d.id]:items.partage),off:1,jt:undefined});rendre();dire('Accès coupé')},'Couper l’accès')},
@@ -1074,8 +1209,15 @@ document.addEventListener('submit',async e=>{
     d.cr=d.pv?'':avant?.cr||cfg.moi||d.cr||'';
     if(d.pv){d.pv=1;d.m=''}if(avant&&!!avant.pv!==!!d.pv){supprimer(id);id='e'+alea(8)}
     sauver(id,{t:'e',...d,ex:avant?.ex});if(d.pv&&verrou())dire('Rappel confidentiel enregistré et masqué');fermer();jour=d.j;mois=d.j.slice(0,7);rendre()}
-  else if(t==='repas'){if(!d.n)return;const{k,m}=f.dataset;if(sauver(idRepas(k,m),{t:'r',j:k,m,n:maj(d.n),ing:d.ing,cr:cfg.moi||''})===false)return;
-    let n=0;if(d.aj)for(const l of d.ing.split(/\n/))if(l.trim()){ajouterArticle(l,'','',true);n++}
+  else if(t==='cherche'){const q=[...new FormData(f).getAll('p'),d.q].filter(Boolean);if(!q.length)return dire('Cochez un plat ou écrivez une recherche');
+    cfg.cuisson=d.cu;cfg.moteur=d.mo;saveCfg();ouvrirWeb(MOTEURS[d.mo][1]([q.join(' '),d.cu].filter(Boolean).join(' ')))}
+  else if(t==='recette'){if(!d.n)return;if(d.l){if(!/^https?:\/\//i.test(d.l))d.l='https://'+d.l;try{new URL(d.l)}catch{return dire('Lien incorrect')}}
+    const id=f.dataset.id||'k'+alea(8);if(!f.dataset.id&&recetteDe(d.n))return dire('Une recette porte déjà ce nom');
+    if(sauver(id,{t:'k',n:maj(d.n),l:d.l,ing:d.ing,et:d.et,cr:items[id]?.cr||cfg.moi||''})===false)return;fermer();modeMenu='recettes';if(vue==='menus')rendre();dire('Recette enregistrée')}
+  else if(t==='plan'){const a=repas(d.k,d.m),n=f.dataset.n,ing=f._ing,ok=()=>{if(sauver(idRepas(d.k,d.m),{t:'r',j:d.k,m:d.m,n:maj(n),ing,cr:cfg.moi||''})===false)return;if(dlg.open)fermer();modeMenu='semaine';semaine=lundi(d.k);vue='menus';rendre();dire('Ajouté au menu')};
+    if(a)confirmer(`Remplacer « ${a.n} » ?`,ok,'Remplacer');else ok()}
+  else if(t==='repas'){if(!d.n)return;const{k,m}=f.dataset;if(sauver(idRepas(k,m),{t:'r',j:k,m,n:maj(d.n),ing:d.ing,ok:d.ok?1:k<auj()?items[idRepas(k,m)]?.ok:'',cr:cfg.moi||''})===false)return;
+    const n=d.aj?versCourses(d.ing):0;
     fermer();rendre();if(n)dire(`${n} ingrédient${n>1?'s':''} ajouté${n>1?'s':''} aux courses`)}
   else if(t==='art'){if(!d.n)return;d.n=maj(d.n);if(d.q&&+d.q.replace(',','.')!==0&&!faireQ(d.q,''))return dire('Quantité incorrecte, exemple : 1,5');d.q=faireQ(d.q||0,d.u);delete d.u;sauver(f.dataset.id,{...items[f.dataset.id],...d});fermer();rendre()}
   else if(t==='membre'){if(!d.n)return;const P=['#1976d2','#d1495b','#2e9e5b','#8e5bd0','#e08a00','#0097a7','#c2468f','#6d7f2c'];const id='m'+alea(8);sauver(id,{t:'m',n:maj(d.n),c:P[membres().length%P.length],p:d.role?{...ROLES[d.role][1]}:undefined});rendre();if(proprio()&&d.role)formPers(id);else $('[data-f=membre] input')?.focus()}
@@ -1112,15 +1254,18 @@ document.addEventListener('change',e=>{
   else if(c==='fiv'){fond.iv=+v;fond.t=Date.now();gardeFond();rendre()}
   else if(c==='fal'){fond.al=e.target.checked?1:0;gardeFond()}
   else if(c==='fc'){fond.c=v;gardeFond();appliquerFond();rendre()}
+  else if(c==='notif'){cfg.notif={...cfg.notif,[d.k]:e.target.checked?1:0};saveCfg()}
+  else if(c==='ciel'){cfg.ciel=e.target.checked?1:0;saveCfg()}
   else if(c==='rn'&&v)setRayons(rayons().map(x=>x.k===d.k?{...x,n:v}:x));
   else if(c==='teinte')A.teinte({p:d.p,n:v});
   else if(e.target.name==='pv'){$('#lpv').hidden=!e.target.checked;$('#lqui').hidden=e.target.checked;const c=$('#lcr');if(c)c.hidden=e.target.checked}
   else if(e.target.name==='r'&&$('#lperso'))$('#lperso').hidden=v!=='x';
+  else if(e.target.name==='n'&&e.target.form?.dataset.f==='repas'){const g=e.target.form.ing,c=recetteDe(v);if(c?.ing&&!g.value.trim())g.value=c.ing}
   else if(e.target.name==='rep')$('#lfin').hidden=!v;
 });
-document.addEventListener('input',e=>{const d=e.target.dataset;if(d.c==='fv'){fond.v=+e.target.value;gardeFond();appliquerFond()}if(d.c==='dim'){reglerP(d.p,{[d.k]:+e.target.value});rendre()}});
+document.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.id==='frec'){filtreRec=e.target.value;const p=e.target.selectionStart;rendre();const b=$('#frec');if(b){b.focus();b.setSelectionRange(p,p)}}if(d.c==='fv'){fond.v=+e.target.value;gardeFond();appliquerFond()}if(d.c==='dim'){reglerP(d.p,{[d.k]:+e.target.value});rendre()}});
 // Bouton retour d'Android : ferme la fenêtre, puis revient à l'accueil
-window.retour=()=>{if(modeListe&&!dlg.open&&!al.open){A.finliste();return true}if(sousR&&vue==='reglages'&&!dlg.open&&!al.open){A.retourR();return true}if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
+window.retour=()=>{if(vue==='menus'&&modeMenu!=='semaine'&&!dlg.open&&!al.open){modeMenu='semaine';rendre();return true}if(modeListe&&!dlg.open&&!al.open){A.finliste();return true}if(sousR&&vue==='reglages'&&!dlg.open&&!al.open){A.retourR();return true}if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
 
 appliquerFond();rendre();connecter();meteo();majWeb();verifier();brouillon();demarrerCopies();ouvrirLien();annonceVersion();
 N?.pret();
