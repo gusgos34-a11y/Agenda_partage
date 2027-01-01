@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="6">
+<meta name="version" content="7">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -203,7 +203,7 @@ async function trier(){
   if(non.length)await copies('readwrite',o=>{non.forEach(t=>o.delete(t))})}
 const quandCopie=t=>{const d=new Date(t),h=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),k=cle(d);return (k===auj()?'aujourd’hui':k===dec(auj(),-1)?'hier':d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))+' à '+h};
 function reprendre(o){
-  for(const id in o.items){const x=o.items[id];if(!/^[\w-]{1,40}$/.test(id)||!x||!x.t)continue;items[id]={...x,u:Math.max(Date.now(),(items[id]?.u||0)+1)};sales[id]=1}
+  for(const id in o.items){const x=o.items[id];if(!/^[\w-]{1,40}$/.test(id)||!x||!x.t||id.startsWith('raz_')||id==='proprio'&&proprio())continue;items[id]={...x,u:Math.max(Date.now(),(items[id]?.u||0)+1)};sales[id]=1}
   for(const id in o.prives||{}){const x=o.prives[id];if(/^[\w-]{1,40}$/.test(id)&&x?.t==='e')prives[id]={...x,pv:1}}
   ecrire('prives',prives);persister();pousser();rendre();meteo(1)}
 async function demarrerCopies(){
@@ -217,7 +217,8 @@ setInterval(()=>copier(),3e5);addEventListener('pagehide',()=>copier());
 let items=lire('items',{}), sales=lire('sales',{}), cfg=lire('cfg',{}), synchro=lire('synchro',null);
 // Rappels confidentiels : rangés à part, donc jamais envoyés à la synchro
 let prives=lire('prives',{}), ouvertJusqua=0;
-const verrou=()=>!!cfg.code&&Date.now()>ouvertJusqua;
+// cfg.code : {s,h,m} = code actif ; {r:1,m} = réinitialisé, tout reste masqué jusqu'au nouveau code
+const verrou=()=>!!cfg.code&&(!!cfg.code.r||Date.now()>ouvertJusqua);
 const lu=id=>prives[id]||items[id];
 const listePrives=()=>Object.entries(prives).map(([id,x])=>({id,...x}));
 const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -607,7 +608,21 @@ function silence(){clearInterval(boucle);boucle=0}
 const empreinte=async(c,s)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s+c)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let essais=0,bloque=0,apres=null;
 const champ=(n,t)=>`<label class="ch">${t}<input type="password" name="${n}" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" required autocomplete="off"></label>`;
-function demanderCode(f){apres=f;ouvrir(`<h2>Code confidentiel</h2><form data-f="code">${champ('c','Votre code')}<div class="actions"><button class="btn p">Valider</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('[name=c]',dlg).focus()}
+// Propriétaire : mot de passe commun à la famille, stocké sous forme d'empreinte lente (PBKDF2)
+const proprio=()=>items.proprio&&!items.proprio.d&&items.proprio.h?items.proprio:null;
+const lente=async(c,s)=>[...new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(s),iterations:200000},await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveBits']),256))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const champP=(n,t)=>`<label class="ch">${t}<input type="password" name="${n}" minlength="6" maxlength="60" required autocomplete="off"></label>`;
+async function verifP(mdp){
+  if(Date.now()<bloque){dire('Trop d’essais, réessayez dans 30 secondes');return false}
+  const P=proprio();if(P&&await lente(mdp,P.s)===P.h){essais=0;return true}
+  if(++essais>=5){essais=0;bloque=Date.now()+3e4}dire('Mot de passe du propriétaire incorrect');return false}
+const cleR=m=>'raz_'+(m||'partage');
+const codeVide=()=>{cfg.code={r:1,m:cfg.code.m??cfg.moi??''};ouvertJusqua=0;saveCfg();if(al.open)afficherRappel(1)};
+// Demande de réinitialisation envoyée par le propriétaire depuis un autre appareil
+function appliquerRaz(){
+  const c=cfg.code;if(!c||c.r)return;const z=items[cleR(c.m??cfg.moi)];
+  if(z&&!z.d&&z.q&&z.q!==c.z){codeVide();dire('Votre code confidentiel a été réinitialisé. Créez-en un nouveau.');rafraichir()}}
+function demanderCode(f){if(cfg.code?.r)return A.coden();apres=f;ouvrir(`<h2>Code confidentiel</h2><form data-f="code">${champ('c','Votre code')}<div class="actions"><button class="btn p">Valider</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('[name=c]',dlg).focus()}
 function masquer(){ouvertJusqua=0;if(dlg.open&&$('[name=pv]:checked',dlg)&&$('form',dlg).dataset.id)fermer();if(al.open)afficherRappel(1);rafraichir()}
 
 /* ---------- vues ---------- */
@@ -645,7 +660,8 @@ reglages(){
    <label class="ch">Durée de la sonnerie<select data-c="rap" data-k="duree">${opt([[10,'10 secondes'],[30,'30 secondes'],[60,'1 minute'],[300,'5 minutes'],[0,'Jusqu’à l’arrêt']],R.duree)}</select></label>
    <label class="ch">Heure de référence des événements sans heure<input type="time" data-c="rap" data-k="jour" value="${esc(R.jour)}"></label>
    <button class="btn p" data-a="essai">Tester le rappel</button><p class="doux petit" style="margin-top:10px">L’appli doit être ouverte à l’écran pour sonner.</p>`)}
-  ${sec('conf','Confidentiel',cfg.code?'Code actif':'Sans code',`<p class="doux petit">Les événements marqués « Confidentiel » restent sur cet appareil. Avec un code, ils sont aussi masqués ici, et la fenêtre de rappel n’affiche pas leur titre.</p><div class="actions"><button class="btn p" data-a="coden">${cfg.code?'Changer le code':'Créer un code'}</button>${cfg.code?`<button class="btn" data-a="codex">Retirer le code</button><button class="btn r" data-a="codeo">Code oublié</button>`:''}</div>`)}
+  ${sec('conf','Confidentiel',cfg.code?.r?'Nouveau code à créer':cfg.code?'Code actif':'Sans code',`<p class="doux petit">Les événements marqués « Confidentiel » restent sur cet appareil. Avec un code, ils sont aussi masqués ici, et la fenêtre de rappel n’affiche pas leur titre.</p><div class="actions"><button class="btn p" data-a="coden">${cfg.code?.r?'Créer votre nouveau code':cfg.code?'Changer le code':'Créer un code'}</button>${cfg.code&&!cfg.code.r?`<button class="btn" data-a="codex">Retirer le code</button><button class="btn r" data-a="codeo">Code oublié</button>`:''}</div>`)}
+  ${membres().length&&(proprio()||!s)?sec('pro','Propriétaire',esc(proprio()?pers(proprio().m)?.n||'Défini':'À définir'),`<p class="doux petit">Le propriétaire peut réinitialiser un code confidentiel oublié, sans voir les rappels concernés.</p><div class="actions">${proprio()?'<button class="btn p" data-a="razloin">Réinitialiser un code</button><button class="btn" data-a="proprio">Changer le mot de passe</button>':'<button class="btn p" data-a="proprio">Définir le propriétaire</button>'}</div>`):''}
   ${s?'':sec('acc','Accueil','Fenêtres et couleurs',`<p class="doux petit">Déplacez, redimensionnez, colorez ou masquez chaque fenêtre.</p><div class="actions"><button class="btn p" data-a="edit">Personnaliser l’accueil</button><button class="btn" data-a="dispo0">Rétablir</button></div>`)}
   ${sec('fon','Fond d’écran',fond.ids.length>1&&fond.iv?'Diaporama':fond.ids.length?'Photo':fond.c?'Couleur':'D’origine',`<p class="doux petit">Une photo reste fixe. Avec plusieurs, elles peuvent changer toutes seules, comme sur un ordinateur.</p>${fond.ids.length?`<div class="vign">${fond.ids.map(x=>`<div data-id="${esc(x)}"><button data-a="fsup" data-id="${esc(x)}" aria-label="Retirer cette photo">✕</button></div>`).join('')}</div>`:''}<div class="actions" style="margin-bottom:14px"><label class="btn p">Ajouter des photos<input type="file" accept="image/*" multiple data-c="fph" hidden></label>${fond.ids.length||fond.c?'<button class="btn" data-a="fond0">Fond d’origine</button>':''}</div>
    ${fond.ids.length>1?`<label class="ch">Changer de photo<select data-c="fiv">${opt([[0,'Jamais, photo fixe'],[1,'Toutes les minutes'],[5,'Toutes les 5 minutes'],[15,'Toutes les 15 minutes'],[30,'Toutes les 30 minutes'],[60,'Toutes les heures'],[1440,'Chaque jour']],fond.iv)}</select></label><label class="inter"><input type="checkbox" data-c="fal" ${fond.al?'checked':''}>Ordre aléatoire</label><div class="actions" style="margin-bottom:14px"><button class="btn" data-a="fsuiv">Photo suivante</button></div>`:''}
@@ -681,7 +697,7 @@ function rafraichir(){
   }else rendre();
 }
 let dernier=auj();
-function tic(){tournerFond();demanderMoi();if(ouvertJusqua&&Date.now()>ouvertJusqua)masquer();const h=$('#heure');if(h){const d=new Date();h.textContent=p2(d.getHours())+':'+p2(d.getMinutes())}
+function tic(){appliquerRaz();tournerFond();demanderMoi();if(ouvertJusqua&&Date.now()>ouvertJusqua)masquer();const h=$('#heure');if(h){const d=new Date();h.textContent=p2(d.getHours())+':'+p2(d.getMinutes())}
   if(dernier!==auj()){if(jour===dernier){jour=auj();mois=jour.slice(0,7)}dernier=auj();rafraichir()}}
 let fo=format();addEventListener('resize',()=>{if(fo!==format()){fo=format();rafraichir()}});
 setInterval(tic,5000);setInterval(verifier,5000);setInterval(meteo,6e5);
@@ -784,9 +800,12 @@ const A={
   async fsup(d){const i=fond.ids.indexOf(d.id);fond.ids=fond.ids.filter(x=>x!==d.id);if(i<fond.i)fond.i--;delete photosF[d.id];gardeFond();appliquerFond();rendre();try{await fonds('readwrite',o=>o.delete(d.id))}catch{}}, fsuiv(){suivante()},
   gsup(d){const c=cats().find(x=>x.k===d.k);confirmer(`Supprimer la catégorie « ${c.n} » ? Ses événements restent, sans catégorie.`,()=>{if(filtreG===d.k)filtreG='';setCats(cats().filter(x=>x.k!==d.k))},'Supprimer')},
   g0(){confirmer('Rétablir les catégories d’origine ? Celles que vous avez ajoutées disparaîtront.',()=>{filtreG='';setCats(CATS0)},'Rétablir')},
-  coden(){ouvrir(`<h2>${cfg.code?'Changer le code':'Créer un code'}</h2><form data-f="coden">${cfg.code?champ('a','Code actuel'):''}${champ('c','Nouveau code, 4 à 10 chiffres')}${champ('c2','Confirmer le nouveau code')}<div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
+  coden(){ouvrir(`<h2>${cfg.code?.r?'Créer votre nouveau code':cfg.code?'Changer le code':'Créer un code'}</h2>${cfg.code?.r?'<p>Vos rappels confidentiels sont conservés. Ils restent masqués jusqu’à ce nouveau code.</p>':''}<form data-f="coden">${cfg.code&&!cfg.code.r?champ('a','Code actuel'):''}${champ('c','Nouveau code, 4 à 10 chiffres')}${champ('c2','Confirmer le nouveau code')}<div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
   codex(){demanderCode(()=>{delete cfg.code;ouvertJusqua=0;saveCfg();fermer();rendre();dire('Code retiré')})},
-  codeo(){confirmer('Code oublié : supprimer le code et tous les rappels confidentiels de cet appareil ?',async()=>{prives={};ecrire('prives',prives);try{const l=await copies('readonly',o=>o.getAll());await copies('readwrite',o=>{l.forEach(x=>o.put({...x,prives:{}}))})}catch{}delete cfg.code;ouvertJusqua=0;saveCfg();rendre()},'Tout supprimer')},
+  codeo(){const P=proprio();ouvrir(`<h2>Code oublié</h2>${P?`<p>${esc(pers(P.m)?.n||'Le propriétaire')} peut réinitialiser votre code en saisissant ici son mot de passe de propriétaire, ou à distance depuis son appareil. Vos rappels sont conservés.</p><form data-f="razici">${champP('a','Mot de passe du propriétaire')}<button class="btn p">Réinitialiser le code</button></form>`:'<p>Aucun propriétaire n’est défini : le code ne peut pas être réinitialisé. Vous pouvez seulement supprimer les rappels confidentiels de cet appareil.</p>'}<div class="actions"><button class="btn" data-a="fermer">Annuler</button><button class="btn r" data-a="codesup">Supprimer mes rappels confidentiels</button></div>`)},
+  codesup(){confirmer('Supprimer définitivement le code et tous les rappels confidentiels de cet appareil ?',async()=>{prives={};ecrire('prives',prives);try{const l=await copies('readonly',o=>o.getAll());await copies('readwrite',o=>{l.forEach(x=>o.put({...x,prives:{}}))})}catch{}delete cfg.code;ouvertJusqua=0;saveCfg();rendre()},'Tout supprimer')},
+  proprio(){const P=proprio();ouvrir(`<h2>${P?'Changer le mot de passe':'Définir le propriétaire'}</h2><form data-f="proprio">${P?champP('a','Mot de passe actuel'):`<label class="ch">Propriétaire de l’appli<select name="m" required>${membres().map(m=>`<option value="${esc(m.id)}" ${m.id===cfg.moi?'selected':''}>${esc(m.n)}</option>`).join('')}</select></label>`}${champP('p','Mot de passe du propriétaire, 6 caractères minimum')}${champP('p2','Confirmer le mot de passe')}<p class="doux petit">N’utilisez pas un mot de passe qui vous sert ailleurs, et notez-le en lieu sûr.</p><div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
+  razloin(){ouvrir(`<h2>Réinitialiser un code</h2><form data-f="razloin"><label class="ch">Code de<select name="m">${membres().map(m=>`<option value="${esc(m.id)}">${esc(m.n)}</option>`).join('')}<option value="">Appareil partagé</option></select></label>${champP('a','Mot de passe du propriétaire')}<p class="doux petit">Vous ne verrez pas ses rappels. Ils restent masqués sur son appareil jusqu’à ce qu’un nouveau code y soit créé : faites-le quand la personne a son appareil en main.</p><div class="actions"><button class="btn p">Réinitialiser</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
   fermer, ev:d=>formEv(d.id,d.k), nouv:d=>formEv('',d.k),
   jour(d){jour=d.k;if(jour.slice(0,7)!==mois)mois=jour.slice(0,7);rendre()},
   mois(d){const[a,m]=mois.split('-').map(Number);mois=cle(new Date(a,m-1+ +d.n,1,12)).slice(0,7);jour=auj().startsWith(mois)?auj():mois+'-01';rendre()},
@@ -827,8 +846,15 @@ document.addEventListener('submit',async e=>{
     essais=0;ouvertJusqua=Date.now()+3e5;apres?.()}
   else if(t==='coden'){
     if(d.c!==d.c2)return dire('Les deux codes sont différents');
-    if(cfg.code){if(Date.now()<bloque)return dire('Trop d’essais, réessayez dans 30 secondes');if(await empreinte(d.a,cfg.code.s)!==cfg.code.h){if(++essais>=5){essais=0;bloque=Date.now()+3e4}return dire('Code actuel incorrect')}}
-    const sel=alea(16);cfg.code={s:sel,h:await empreinte(d.c,sel)};ouvertJusqua=0;saveCfg();fermer();rendre();dire('Code enregistré, rappels confidentiels masqués')}
+    const neuf=cfg.code?.r;
+    if(cfg.code&&!neuf){if(Date.now()<bloque)return dire('Trop d’essais, réessayez dans 30 secondes');if(await empreinte(d.a,cfg.code.s)!==cfg.code.h){if(++essais>=5){essais=0;bloque=Date.now()+3e4}return dire('Code actuel incorrect')}}
+    const sel=alea(16),m=cfg.code?.m??cfg.moi??'';cfg.code={s:sel,h:await empreinte(d.c,sel),m,z:items[cleR(m)]?.q};ouvertJusqua=neuf?Date.now()+3e5:0;saveCfg();fermer();if(al.open)afficherRappel(1);rendre();dire(neuf?'Nouveau code enregistré, rappels affichés 5 minutes':'Code enregistré, rappels confidentiels masqués')}
+  else if(t==='proprio'){
+    if(d.p!==d.p2)return dire('Les deux mots de passe sont différents');if(d.p.length<6)return dire('6 caractères au minimum');
+    const P=proprio();if(P&&!await verifP(d.a||''))return;
+    const sel=alea(16);sauver('proprio',{t:'s',m:P?P.m:d.m,s:sel,h:await lente(d.p,sel)});fermer();rendre();dire(P?'Mot de passe du propriétaire changé':'Propriétaire enregistré')}
+  else if(t==='razici'){if(!await verifP(d.a))return;codeVide();rendre();A.coden()}
+  else if(t==='razloin'){if(!await verifP(d.a))return;sauver(cleR(d.m),{t:'s',q:alea(8)});fermer();rendre();dire('Code réinitialisé')}
   else if(t==='article'){if(d.q&&!faireQ(d.q,''))return dire('Quantité incorrecte, exemple : 1,5');ajouterArticle(d.n,d.q?faireQ(d.q,d.u):'',d.r);rendre();$('#vue [data-f=article] input')?.focus()}
   else if(t==='ev'){
     if(!d.n)return;d.n=maj(d.n);d.lieu=maj(d.lieu);if(d.j2&&d.j2<d.j)return dire('La date de fin est avant le début');
