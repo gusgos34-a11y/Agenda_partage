@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="7">
+<meta name="version" content="9">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Famille">
@@ -48,6 +48,8 @@ label.ch{display:block;font-size:15px;font-weight:600;margin:0 0 12px}
 label.ch>*{margin-top:4px;font-weight:400;font-size:17px}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .deux>*{min-width:0}
+.niv{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.etiq{display:inline-block;font-size:14px;color:var(--doux)}
 /* fond d'écran */
 #fond{position:fixed;inset:0;z-index:-1;overflow:hidden}
 #fond i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.5s}#fond i.vu{opacity:1}
@@ -223,11 +225,34 @@ const lu=id=>prives[id]||items[id];
 const listePrives=()=>Object.entries(prives).map(([id,x])=>({id,...x}));
 const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const simple=()=>(cfg.affichage||(iOS?'simple':'complet'))==='simple';
-const tous=t=>Object.entries(items).filter(([,x])=>x&&x.t===t&&!x.d).map(([id,x])=>({id,...x})).concat(t==='e'&&!verrou()?listePrives():[]);
+// Un élément incomplet (base modifiée à la main, par exemple) est ignoré au lieu de bloquer l'appli
+const valide=x=>typeof x.n==='string'&&x.n.trim()!==''&&(x.t!=='e'||/^\d{4}-\d\d-\d\d$/.test(x.j));
+const tous=t=>Object.entries(items).filter(([,x])=>x&&x.t===t&&!x.d&&valide(x)).map(([id,x])=>({id,...x})).concat(t==='e'&&!verrou()?listePrives():[]);
 const membres=()=>tous('m').sort((a,b)=>a.n.localeCompare(b.n));
 const reglages=()=>items.reglages||{};
+/* ---------- droits : c = courses (0-3), a = agenda (0-4), m = météo ---------- */
+const NIV={c:['Aucun accès','Voir et cocher','Ajouter et modifier','Tout, et gérer les types'],a:['Aucun accès','Voir','Ajouter, modifier les siens','Modifier tous les événements','Tout, et gérer les catégories']};
+const ROLES={adulte:['Adulte',{c:3,a:4,m:1}],enfant:['Enfant',{c:2,a:2,m:0}],invite:['Lecture seule',{c:1,a:1,m:0}]};
+const MAXI={c:3,a:4,m:1}, MINI={c:1,a:1,m:0};
+let admJusqua=0;
+// Le propriétaire est reconnu par son mot de passe, pas par son prénom. Sur un appareil partagé, ce mode dure 10 minutes.
+const estAdmin=()=>{const P=proprio();if(!P)return cfg.compte==null;return cfg.adm===P.h&&(!!cfg.moi||Date.now()<admJusqua)};
+const droitsDe=m=>m===''?items.partage?.p||ROLES.adulte[1]:items[m]?.p||ROLES.adulte[1];
+const droit=k=>{if(estAdmin())return MAXI[k];const m=cfg.compte??cfg.moi;if(m===undefined||m&&!pers(m))return proprio()||cfg.compte!=null?MINI[k]:MAXI[k];const v=droitsDe(m)[k];return Number.isInteger(v)?v:MINI[k]};
+const roleDe=p=>Object.keys(ROLES).find(k=>['c','a','m'].every(x=>ROLES[k][1][x]===(p||ROLES.adulte[1])[x]))||'perso';
+const peutEv=e=>e.pv||droit('a')>=3||droit('a')===2&&!!cfg.moi&&e.cr===cfg.moi;
+// Dernier contrôle avant tout enregistrement partagé
+function permis(id,x){
+  if(estAdmin())return true;const av=items[id],t=(av||x).t;
+  if(id==='proprio'||id==='partage'||id.startsWith('raz_'))return false;
+  if(t==='c'){if(droit('c')>=2)return true;const{ok,d,u,...a}=av||{},{ok:o2,d:d2,u:u2,...b}=x;return droit('c')===1&&!!av&&!av.d&&JSON.stringify(canon(a))===JSON.stringify(canon(b))&&(!d2||!!av.ok)}
+  if(t==='e')return av?peutEv(av)&&(x.d||(x.cr||'')===(av.cr||'')):droit('a')>=2;
+  if(t==='m')return !!av&&id===cfg.moi&&!x.d&&JSON.stringify(canon([x.p,x.off,x.jt]))===JSON.stringify(canon([av.p,av.off,av.jt]));
+  if(id==='cats')return droit('a')>=4;if(id==='rayons')return droit('c')>=3;if(id==='reglages')return droit('m')>=1;
+  return false}
 function sauver(id,x){
   const {id:_,...v}=x;
+  if(!v.pv&&!permis(id,v)){dire('Vous n’avez pas le droit de faire cette modification');return false}
   if(v.pv){for(const k in v)if(v[k]===undefined||v[k]==='')delete v[k];prives[id]=v;ecrire('prives',prives);return}
   v.u=Math.max(Date.now(),(items[id]?.u||0)+1);
   for(const k in v) if(v[k]===undefined||v[k]==='') delete v[k];
@@ -245,10 +270,12 @@ const TXT={ok:'À jour',att:'Connexion…',hors:'Hors ligne, envoi dès le retou
 function htmlEtat(){
   if(!synchro)return '<span id="etat" hidden></span>';
   const e=etat||'att';return `<span id="etat" class="etat ${e==='ok'?'ok':e==='err'?'err':'att'}">${TXT[e]}</span>`}
+// Firebase trie les clés et supprime les valeurs vides : on compare sans en tenir compte
+const canon=o=>Array.isArray(o)?(o.length?o.map(x=>canon(x)??null):undefined):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,canon(o[k])]).filter(([,v])=>v!==undefined&&v!==null)):o;
 function fusion(id,x){
   if(x===null){if(!sales[id])delete items[id];return}
   if(typeof x!=='object'||!x.t)return;
-  const y=items[id],trie=o=>JSON.stringify(Object.entries(o).sort(([a],[b])=>a<b?-1:1));
+  const y=items[id],trie=o=>JSON.stringify(canon(o));
   if(!y||x.u>y.u||(x.u===y.u&&trie(x)>trie(y))){items[id]=x;delete sales[id]}
   // Le serveur a reçu en retard une version plus ancienne : on lui renvoie la plus récente
   else if(x.u<y.u||trie(x)!==trie(y))sales[id]=1;
@@ -267,7 +294,7 @@ function connecter(){
       if(ev.type==='put')for(const id in items)if(!sales[id]&&!(data&&data[id]))delete items[id];
       for(const id in data||{})fusion(id,data[id]);
     }else if(p.length===1)fusion(p[0],data);
-    persister(); pret=true; setEtat('ok'); pousser(); rafraichir();
+    persister(); pret=true; setEtat('ok'); pousser(); rafraichir(); controler();
   };
   f.addEventListener('put',recu); f.addEventListener('patch',recu);
   f.addEventListener('cancel',()=>{if(f===flux){f.close();pret=false;setEtat('err')}});
@@ -298,9 +325,61 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){copier();i
 
 const invitation=()=>'FAMILLE1.'+btoa(JSON.stringify(synchro));
 function lireInvitation(s){
+  const a=s.match(/#acces=([A-Za-z0-9_-]+)/);
+  if(a)try{const o=deB64u(a[1]),url=urlBase(o.u);return url&&/^[0-9a-f]{32}$/.test(o.c)&&/^[\w-]{0,40}$/.test(o.m)&&/^[0-9a-f]{32}$/.test(o.j)?{url,code:o.c,m:o.m,j:o.j,n:String(o.n||'').slice(0,30)}:null}catch{return null}
   const m=s.match(/FAMILLE1\.([A-Za-z0-9+/=]+)/);if(!m)return null;
   try{const o=JSON.parse(atob(m[1])),url=urlBase(o.url);return url&&/^[0-9a-f]{32}$/.test(o.code)?{url,code:o.code}:null}catch{return null}}
 function urlBase(s){try{const u=new URL(s.trim());return u.protocol==='https:'&&/\.(firebaseio\.com|firebasedatabase\.app)$/.test(u.hostname)?u.origin:null}catch{return null}}
+// Rejoindre une famille : ses réglages communs et son propriétaire priment toujours sur ceux de cet appareil
+async function rejoindre(s,garder){
+  await copier();
+  for(const id in items)if(!garder||items[id].t==='s')delete items[id];
+  sales={};if(!garder||s.m!=null)cfg.moi=undefined;delete cfg.adm;delete cfg.compte;delete cfg.jeton;
+  if(s.m!=null){cfg.compte=s.m;cfg.moi=s.m;cfg.jeton=s.j}
+  moiDemande=false;saveCfg();activer({url:s.url,code:s.code});dire('Appareil relié')}
+// Compte ouvert par lien : vérifié à la première synchro, puis surveillé (accès coupé = appareil vidé)
+let controle=false;
+async function controler(){
+  if(cfg.compte==null||!synchro||!pret||controle)return;controle=true;
+  const c=cfg.compte===''?items.partage:items[cfg.compte];
+  const mauvais=cfg.jeton&&(!c?.jt||await empreinte(cfg.jeton,'acces')!==c.jt);
+  if(!c||c.d||c.off||mauvais){try{localStorage.setItem('coupe',mauvais&&c&&!c.off?'lien':'compte')}catch{}return effacer()}
+  if(cfg.jeton){delete cfg.jeton;saveCfg();rafraichir()}
+  controle=false}
+// ------- liens d'accès
+const b64u=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const deB64u=t=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+const pageAppli=()=>{try{const u=new URL(N?cfg.site:location.href);return u.origin+u.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/')}catch{return ''}};
+const peutLier=()=>!!synchro;
+const faireLien=(m,j,n)=>`${pageAppli()}#acces=${b64u({u:synchro.url,c:synchro.code,m,j,n})}`;
+async function creerAcces(m){
+  if(!proprio())return dire('Définissez d’abord le propriétaire');
+  if(!peutLier())return dire('Reliez d’abord cet appareil dans Synchronisation');
+  if(!pageAppli())return dire('Indiquez d’abord l’adresse GitHub dans Réglages, Application');
+  const j=alea(16),h=await empreinte(j,'acces'),n=m?pers(m).n:'Appareil partagé';
+  if(sauver(m||'partage',{...(m?items[m]:{t:'s',...items.partage}),jt:h,off:undefined,d:undefined})===false)return;
+  const l=faireLien(m,j,n);rendre();
+  ouvrir(`<h2>Accès de ${esc(n)}</h2><p>Envoyez ce lien uniquement à cette personne : il ouvre son compte sans mot de passe.</p><textarea rows="5" readonly aria-label="Lien d’accès">${esc(l)}</textarea><p class="doux petit">Il reste valable jusqu’à ce que vous en créiez un autre ou coupiez l’accès. Sur iPhone, il doit être ouvert dans Safari.</p><div class="actions"><button class="btn p" id="env">Envoyer</button><button class="btn" id="cop">Copier</button><button class="btn" data-a="fermer">Terminé</button></div>`);
+  $('#env').onclick=()=>partagerTexte(`Voici ton accès à l’appli Famille. Sur iPhone, ouvre ce lien dans Safari : ${l}`);$('#cop').onclick=()=>navigator.clipboard?.writeText(l).then(()=>dire('Lien copié')).catch(()=>dire('Copie impossible : sélectionnez le texte'))}
+const autonome=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function ouvrirLien(){
+  let m='';try{m=localStorage.getItem('coupe')||'';localStorage.removeItem('coupe')}catch{}
+  const lien=location.hash.startsWith('#acces=')?location.href:'';
+  if(m){if(lien)history.replaceState(null,'',location.pathname);return ouvrir(`<h2>${m==='lien'?'Ce lien n’est plus valable':'Accès coupé'}</h2><p>${m==='lien'?'Un nouveau lien a été créé depuis. Demandez-le au propriétaire de l’appli.':'Le propriétaire a retiré l’accès de cet appareil. Les données de la famille ont été effacées d’ici.'}</p><div class="actions"><button class="btn p" data-a="fermer">Fermer</button></div>`)}
+  if(!lien)return;
+  const s=lireInvitation(lien);
+  if(!s){history.replaceState(null,'',location.pathname);return dire('Lien d’accès incorrect')}
+  if(synchro?.code===s.code&&cfg.compte===s.m)return;
+  if(iOS&&!autonome()){
+    // L'icône garde le lien complet : l'appli installée s'ouvre directement sur ce compte
+    $('link[rel=manifest]')?.remove();
+    ouvrir(`<h2>Bienvenue${s.n?', '+esc(s.n):''}</h2><p>Installez l’appli sur votre iPhone :</p><p>1. Touchez <b>Partager</b> dans Safari.<br>2. Choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.<br>3. Ouvrez l’appli avec sa nouvelle icône.</p><p class="doux petit">Si elle vous demande une invitation, touchez Copier ici, puis collez le lien dans Réglages, Synchronisation.</p><div class="actions"><button class="btn p" id="cop">Copier le lien</button><button class="btn" id="ici">Continuer dans Safari</button></div>`);
+    $('#cop').onclick=()=>navigator.clipboard?.writeText(lien).then(()=>dire('Lien copié')).catch(()=>{});$('#ici').onclick=()=>{fermer();proposer(s)};return}
+  proposer(s)}
+function proposer(s){
+  const n=tous('e').filter(x=>!x.pv).length+tous('c').length+membres().length;
+  ouvrir(`<h2>Bienvenue${s.n?', '+esc(s.n):''}</h2><p>Relier cet appareil à l’appli de la famille ?</p>${n?'<p>Les événements, articles et prénoms déjà présents ici seront remplacés. Vos rappels confidentiels sont conservés.</p>':''}<div class="actions"><button class="btn p" id="oui">Relier</button><button class="btn" data-a="fermer">Annuler</button></div>`);
+  $('#oui').onclick=()=>{fermer();if(!(iOS&&autonome()))history.replaceState(null,'',location.pathname);rejoindre(s,false)}}
 function activer(s){synchro=s;ecrire('synchro',s);for(const id in items)sales[id]=1;persister();connecter();rendre()}
 
 /* ---------- dates ---------- */
@@ -329,18 +408,20 @@ function debute(e,k){
 function duJour(k){
   const r=[];
   for(const e of tous('e')){
-    const duree=Math.min(60,e.j2&&e.j2>e.j?num(e.j2)-num(e.j):0);
+    if(!e.rep){if(k>=e.j&&k<=(e.j2>e.j?e.j2:e.j))r.push({...e,occ:e.j,suite:k>e.j});continue}
+    const duree=Math.min(366,e.j2&&e.j2>e.j?num(e.j2)-num(e.j):0);
     for(let i=0;i<=duree;i++){const s=dec(k,-i);if(debute(e,s)){r.push({...e,occ:s,suite:i>0});break}}
   }
   return r.sort((a,b)=>((a.suite?'':a.h)||'').localeCompare((b.suite?'':b.h)||'')||a.n.localeCompare(b.n));
 }
 const REP={'':'Jamais',jour:'Tous les jours',sem:'Toutes les semaines',sem2:'Toutes les 2 semaines',mois:'Tous les mois',an:'Tous les ans'};
-const qui=e=>items[e.m]&&!items[e.m].d?items[e.m]:null;
+const qui=e=>pers(e.m);
 // Majuscule au début, sauf pour des noms comme « iPhone »
 const maj=t=>{t=String(t||'').trim();return /^\p{Ll}\p{Lu}/u.test(t)?t:t.charAt(0).toLocaleUpperCase('fr')+t.slice(1)};
 /* ---------- catégories de l'agenda (communes à la famille) ---------- */
 const CATS0=[['sante','Santé','#d64545'],['ecole','École','#2f7dd1'],['travail','Travail','#5b6b7a'],['sport','Sport','#2e9e5b'],['loisirs','Loisirs','#e8870e'],['anniv','Anniversaire','#d8489a'],['vacances','Vacances','#14a3b8'],['maison','Maison','#8a6a4a']].map(([k,n,c])=>({k,n,c}));
-const cats=()=>items.cats?.l||(items.cats?[]:CATS0);
+const propres=l=>(Array.isArray(l)?l:Object.values(l||{})).filter(x=>x&&typeof x.k==='string'&&typeof x.n==='string');
+const cats=()=>items.cats&&!items.cats.d?propres(items.cats.l):CATS0;
 const setCats=l=>{sauver('cats',{t:'s',l});rendre()};
 const catDe=e=>e.g?cats().find(x=>x.k===e.g):null;
 const encreSur=c=>{const L=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*L[0]+.7152*L[1]+.0722*L[2]>.2?'#10201b':'#ffffff'};
@@ -388,26 +469,34 @@ async function photosFond(l){
 /* ---------- personnes ---------- */
 const ICONES=['👩','👨','👧','👦','👶','👵','👴','🧑','🐱','🐶','🦊','🐻','🐼','🦁','🐸','🐰','🦄','🐢','⚽','🎸','🎨','🚀','🌸','⭐'];
 const photoOk=x=>typeof x==='string'&&x.length<8e4&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x);
-const pers=id=>{const m=id&&items[id];return m&&m.t==='m'&&!m.d?{id,...m}:null};
+const pers=id=>{const m=id&&items[id];return m&&m.t==='m'&&!m.d&&valide(m)?{id,...m}:null};
 const moi=()=>pers(cfg.moi);
 const av=(m,t=36)=>`<span class="av ${!photoOk(m.ph)&&m.i?'ico':''}" style="--t:${t}px;--c:${coul(m.c)};background:${m.i&&!photoOk(m.ph)?`color-mix(in srgb,${coul(m.c)} 28%,#fff)`:coul(m.c)}" role="img" aria-label="${esc(m.n)}">${photoOk(m.ph)?`<img src="${m.ph}" alt="">`:esc(m.i||m.n[0].toUpperCase())}</span>`;
 const PARTAGE='<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.2.8 3.5 2.7 3.5 5.5"/></svg>';
 const btnMoi=()=>membres().length?`<button class="moi" data-a="moi" aria-label="Utilisateur : ${esc(moi()?.n||'appareil partagé')}">${moi()?av(moi(),40):PARTAGE}</button>`:'';
 const listeMoi=()=>membres().map(m=>`<button class="pers" data-a="cestmoi" data-id="${esc(m.id)}" aria-pressed="${m.id===cfg.moi}">${av(m,44)}<b>${esc(m.n)}</b></button>`).join('')+`<button class="pers" data-a="cestmoi" data-id="" aria-pressed="${cfg.moi===''}"><span style="width:44px;display:grid;place-items:center">${PARTAGE}</span><span><b>Appareil partagé</b><span class="doux petit">L’appli demande qui ajoute chaque événement.</span></span></button>`;
 function formMoi(){ouvrir(`<h2>Qui utilise cet appareil ?</h2>${listeMoi()}<div class="actions"><button class="btn" data-a="fermer">Fermer</button></div>`)}
-function formPers(id){const m=pers(id);if(!m)return;
+function formPers(id){const m=pers(id);if(!m)return;const ad=estAdmin()&&!!proprio(),pro=proprio()?.m===id;if(!estAdmin()&&id!==cfg.moi)return dire('Seul le propriétaire peut modifier cette personne');
   ouvrir(`<h2 style="display:flex;align-items:center;gap:14px">${av(m,84)}${esc(m.n)}</h2><label class="ch">Prénom<input value="${esc(m.n)}" data-c="mn" data-id="${esc(id)}" maxlength="30"></label>
   <div class="ligne"><input type="color" value="${coul(m.c)}" data-c="mc" data-id="${esc(id)}" aria-label="Couleur"><span>Couleur dans l’agenda</span></div>
   <div class="actions" style="margin-bottom:16px"><label class="btn p">${photoOk(m.ph)?'Changer la photo':'Choisir une photo'}<input type="file" accept="image/*" data-c="mph" data-id="${esc(id)}" hidden></label>${photoOk(m.ph)||m.i?`<button class="btn" data-a="sansimg" data-id="${esc(id)}">Revenir à l’initiale</button>`:''}</div>
   <b>Ou une icône</b><div class="icos">${ICONES.map(x=>`<button data-a="ico" data-id="${esc(id)}" data-n="${x}" aria-label="Icône ${x}" aria-pressed="${m.i===x&&!photoOk(m.ph)}">${x}</button>`).join('')}</div>
-  <div class="actions"><button class="btn p" data-a="fermer">Terminé</button>${simple()?'':`<button class="btn r" data-a="supm" data-id="${esc(id)}">Retirer de la famille</button>`}</div>`)}
+  ${ad&&pro?'<p class="doux petit">Propriétaire de l’appli : tous les droits, avec son mot de passe.</p>':''}${ad&&!pro?choixDroits(id,m.p):''}${ad?blocAcces(id,m):''}<div class="actions"><button class="btn p" data-a="fermer">Terminé</button>${!estAdmin()||pro?'':`<button class="btn r" data-a="supm" data-id="${esc(id)}">Retirer de la famille</button>`}</div>`)}
 // Photo recadrée au centre et réduite (quelques Ko) avant d'être partagée avec la famille
 async function photo(id,f){
   const d=await image(f,im=>{const k=Math.min(im.naturalWidth,im.naturalHeight);return dessiner(im,(im.naturalWidth-k)/2,(im.naturalHeight-k)/2,k,k,160,160,.82)});
   if(!d)return;if(!photoOk(d))return dire('Photo trop lourde');
   sauver(id,{...items[id],ph:d,i:''});formPers(id);rendre()}
+let suiteAdm=null;
+function mdpAdmin(f){suiteAdm=f;ouvrir(`<h2>Mode propriétaire</h2><form data-f="admin">${champP('a','Mot de passe du propriétaire')}<div class="actions"><button class="btn p">Valider</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)}
+const choixDroits=(id,p)=>{p=p||ROLES.adulte[1];const ro=roleDe(p),o=(l,v)=>l.map((t,i)=>`<option value="${i}" ${i===v?'selected':''}>${t}</option>`).join('');
+  return `<h3>Droits</h3><label class="ch">Profil<select data-c="prole" data-id="${esc(id)}">${Object.entries(ROLES).map(([k,[n]])=>`<option value="${k}" ${k===ro?'selected':''}>${n}</option>`).join('')}<option value="perso" ${ro==='perso'?'selected':''} disabled>Personnalisé</option></select></label>
+  <label class="ch">Courses<select data-c="pniv" data-k="c" data-id="${esc(id)}">${o(NIV.c,p.c)}</select></label><label class="ch">Agenda<select data-c="pniv" data-k="a" data-id="${esc(id)}">${o(NIV.a,p.a)}</select></label>
+  <label class="inter"><input type="checkbox" data-c="pniv" data-k="m" data-id="${esc(id)}" ${p.m?'checked':''}>Changer la ville de la météo</label>`};
+const blocAcces=(id,c)=>`<h3>Accès par lien</h3><p class="doux petit">${c?.off?'Accès coupé.':c?.jt?'Un lien a été créé.':'Aucun lien créé.'}</p><div class="actions" style="margin-bottom:16px"><button class="btn p" data-a="acces" data-id="${esc(id)}">${c?.jt?'Créer un nouveau lien':'Créer le lien d’accès'}</button>${c?.jt?`<button class="btn r" data-a="couper" data-id="${esc(id)}">Couper l’accès</button>`:''}</div>`;
+function formPartage(){ouvrir(`<h2>Appareil partagé</h2><p class="doux petit">Pour une tablette familiale utilisée par tout le monde.</p>${choixDroits('partage',items.partage?.p)}${blocAcces('',items.partage)}<div class="actions"><button class="btn p" data-a="fermer">Terminé</button></div>`)}
 let moiDemande=false;
-function demanderMoi(){if(moiDemande||vue==='reglages'||edition||document.activeElement?.matches('input,select')||dlg.open||al.open||!membres().length||cfg.moi===''||moi())return;moiDemande=true;formMoi()}
+function demanderMoi(){if(moiDemande||vue==='reglages'||edition||document.activeElement?.matches('input,select')||dlg.open||al.open||!membres().length||cfg.compte!=null||cfg.moi===''||moi())return;moiDemande=true;formMoi()}
 
 const CLOCHE='<svg class="cl" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>';
 const CADENAS='<svg class="cl" viewBox="0 0 24 24" aria-label="Confidentiel"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -436,7 +525,7 @@ function devine(n){
   for(const mot of mots)for(const[r,m]of Object.entries(RAYONS))if(mot.length>1&&m.split(' ').some(w=>mot===w||mot===w+'s'||mot===w+'x'))return r;
   return 'Autre'}
 // Types d'articles : ordre et noms partagés par la famille. L'identifiant k reste stable quand on renomme.
-const rayons=()=>items.rayons?.l||noms.map(k=>({k,n:k}));
+const rayons=()=>{const l=propres(items.rayons?.l);return l.length?l.some(x=>x.k==='Autre')?l:[...l,{k:'Autre',n:'Autre'}]:noms.map(k=>({k,n:k}))};
 const setRayons=l=>{sauver('rayons',{t:'s',l});rendre()};
 const rangR=k=>{const l=rayons(),i=l.findIndex(x=>x.k===k);return i<0?l.findIndex(x=>x.k==='Autre'):i};
 const UNITES=['','kg','g','L','cl','paquet','boîte','bouteille'];
@@ -450,7 +539,7 @@ function ajouterArticle(txt,q0='',r0=''){
   txt=txt.trim();if(!txt)return;
   const m=txt.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|cl|l|paquets?|bo[iî]tes?|bouteilles?)?\s+(?:de |d['’])?(.+)$/i);
   const q=q0||(m?faireQ(m[1],decoupe('1 '+(m[2]||'').replace(/^boite/i,'boîte'))[1]):''), n=maj((m?m[3]:txt).slice(0,80)), c=sansAccent(n);
-  const ex=Object.entries(items).find(([,x])=>x.t==='c'&&sansAccent(x.n)===c);
+  const ex=Object.entries(items).find(([,x])=>x.t==='c'&&valide(x)&&sansAccent(x.n)===c);
   if(ex&&!ex[1].d&&!ex[1].ok){if(q||r0)sauver(ex[0],{...ex[1],q:q||ex[1].q,r:r0||ex[1].r});dire(`${ex[1].n} est déjà dans la liste${q?', quantité mise à jour':''}`);return}
   if(ex)sauver(ex[0],{t:'c',n,q,r:r0||ex[1].r});
   // Même nom, même identifiant : deux ajouts simultanés ne créent pas de doublon
@@ -458,9 +547,9 @@ function ajouterArticle(txt,q0='',r0=''){
     const id='c'+h.toString(36)+g.toString(36);sauver(items[id]?'c'+alea(8):id,{t:'c',n,q,r:r0||devine(n)})}
 }
 const htmlArt=a=>`<div class="art ${a.ok?'ok':''}"><button class="k" data-a="coche" data-id="${esc(a.id)}" role="checkbox" aria-checked="${!!a.ok}"><span class="b" aria-hidden="true">${a.ok?'✓':''}</span><span><span class="nom">${esc(maj(a.n))}</span>${a.q?` <span class="doux">${esc(montreQ(a.q))}</span>`:''}</span></button>`;
-const ligneArt=x=>htmlArt(x)+`<button class="ic doux" data-a="art" data-id="${esc(x.id)}" aria-label="Quantité et type de ${esc(x.n)}">⋯</button></div>`;
+const ligneArt=x=>htmlArt(x)+(droit('c')<2?'</div>':`<button class="ic doux" data-a="art" data-id="${esc(x.id)}" aria-label="Quantité et type de ${esc(x.n)}">⋯</button></div>`);
 const trie=l=>l.sort((a,b)=>rangR(a.r)-rangR(b.r)||a.n.localeCompare(b.n));
-const formAjout=()=>`<form class="ajout" data-f="article"><input name="n" list="connus" placeholder="Ajouter, ex. 2 kg pommes" aria-label="Article à ajouter" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button class="btn p" aria-label="Ajouter">+</button></form>`;
+const formAjout=()=>droit('c')<2?'':`<form class="ajout" data-f="article"><input name="n" list="connus" placeholder="Ajouter, ex. 2 kg pommes" aria-label="Article à ajouter" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button class="btn p" aria-label="Ajouter">+</button></form>`;
 
 /* ---------- météo (Open-Meteo, sans compte) ---------- */
 let met=lire('meteo',null);
@@ -483,10 +572,9 @@ function htmlMeteo(){
   <div class="jours">${met.j.filter(x=>x.k>auj()).slice(0,4).map(x=>`<span>${fmt(x.k,{weekday:'short'})}<b title="${TEMPS(x.c)[1]}">${TEMPS(x.c)[0]}</b>${Math.round(x.n)}° / ${Math.round(x.x)}°</span>`).join('')}</div>`}
 
 /* ---------- raccourcis (propres à chaque appareil) ---------- */
-const racc=()=>cfg.racc||(N?[{k:'camera',n:'Caméra'},{k:'alarme',n:'Alarmes'}]:[{k:'photo',n:'Photo'}]);
+const racc=()=>cfg.racc||(N?[{k:'camera',n:'Caméra'},{k:'alarme',n:'Alarmes'}]:[]).filter(r=>r.k!=='photo');
 const ICO={camera:'📷',alarme:'⏰',photo:'📷',lien:'🔗'};
 function htmlRacc(){return racc().map((r,i)=>{
-  if(r.k==='photo')return `<label class="app"><span class="g">📷</span><span>Photo</span><input type="file" accept="image/*" capture="environment" hidden></label>`;
   let im='';if(r.k==='app'&&N)im=icone(r.p);
   return `<button class="app" data-a="lancer" data-i="${i}">${im?`<img src="${esc(im)}" alt="">`:`<span class="g">${ICO[r.k]||'▫️'}</span>`}<span>${esc(r.n)}</span></button>`}).join('')+`<button class="app" data-a="racc"><span class="g">+</span><span>Modifier</span></button>`}
 const cacheIco={};const icone=p=>cacheIco[p]??=N.icone(p);
@@ -514,7 +602,7 @@ horloge:()=>`<div class="boite"><div class="heure" id="heure"></div><div class="
 meteo:()=>`<div class="boite">${htmlMeteo()}</div>`,
 agenda(){const a=auj(),d=duJour(a),q=[];
   for(let i=1;i<15&&q.length<8;i++)for(const e of duJour(dec(a,i)))if(!e.suite&&q.length<8)q.push([dec(a,i),e]);
-  return `<header><h2 style="flex:1">Aujourd’hui</h2>${btnMoi()}<button class="btn p" data-a="nouv" data-k="${a}" aria-label="Nouvel événement">+ Ajouter</button></header><div class="corps">${d.map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}${q.map(([k,e],i)=>(i&&q[i-1][0]===k?'':`<h3>${long(k)}</h3>`)+htmlEv(e)).join('')}</div>`},
+  return `<header><h2 style="flex:1">Aujourd’hui</h2>${btnMoi()}${droit('a')<2?'':`<button class="btn p" data-a="nouv" data-k="${a}" aria-label="Nouvel événement">+ Ajouter</button>`}</header><div class="corps">${d.map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}${q.map(([k,e],i)=>(i&&q[i-1][0]===k?'':`<h3>${long(k)}</h3>`)+htmlEv(e)).join('')}</div>`},
 courses(){const l=trie(tous('c').filter(x=>!x.ok));
   return `<header><h2>Courses <span class="doux">${l.length||''}</span></h2><button class="lien" data-v="courses">Tout voir</button></header>${formAjout()}<div class="corps">${l.map(ligneArt).join('')||'<p class="doux">La liste est vide.</p>'}</div>`},
 applis:()=>`<header><h2>Applications</h2>${htmlEtat()}</header><div class="corps"><div class="apps">${htmlRacc()}</div></div>`};
@@ -556,12 +644,12 @@ function formPan(p){
 const rap=()=>({on:true,def:15,son:'carillon',vol:70,duree:60,jour:'08:00',...cfg.rap});
 const DELAIS=[['','Aucun'],[0,'À l’heure'],[5,'5 minutes avant'],[10,'10 minutes avant'],[15,'15 minutes avant'],[30,'30 minutes avant'],[60,'1 heure avant'],[120,'2 heures avant'],[1440,'1 jour avant'],[2880,'2 jours avant'],[10080,'1 semaine avant']];
 const SONS={carillon:'Carillon',bips:'Bips',douce:'Mélodie douce',muet:'Sans son'};
-let vus=lire('vus',{}),pause={},actifs=[];
+let vus=lire('vus',{}),pause=lire('pause',{}),actifs=[];
 const debut=(e,k)=>new Date(`${k}T${e.h||rap().jour}`).getTime();
 function verifier(){
   if(!rap().on)return;
   const t=Date.now(),neufs=[];
-  for(const e of verrou()?tous('e').concat(listePrives()):tous('e')){
+  for(const e of !droit('a')?listePrives():verrou()?tous('e').concat(listePrives()):tous('e')){
     if(e.r==null)continue;
     const n=Math.ceil(e.r/1440)+1;
     for(let i=-1;i<=n;i++){
@@ -571,7 +659,7 @@ function verifier(){
     }}
   // Un rappel remis à plus tard revient même si l'événement a commencé
   for(const c in pause)if(pause[c]<=t&&!neufs.some(a=>a.c===c)&&!actifs.some(a=>a.c===c)){const[id,k]=c.split('|'),e=lu(id);if(e&&!e.d)neufs.push({c,d:debut(e,k),e:{...e,id}});else delete pause[c]}
-  if(neufs.length){for(const a of neufs)delete pause[a.c];actifs.push(...neufs);afficherRappel()}
+  if(neufs.length){for(const a of neufs)delete pause[a.c];ecrire('pause',pause);actifs.push(...neufs);afficherRappel()}
 }
 const dans=d=>{const m=Math.round((d-Date.now())/6e4);return m>=2880?`dans ${Math.round(m/1440)} jours`:m>=1380?'demain':m>=60?`dans ${Math.floor(m/60)} h${m%60?' '+p2(m%60):''}`:m>0?`dans ${m} min`:m>-2?'maintenant':`commencé il y a ${-m} min`};
 const al=$('#alarme');
@@ -586,7 +674,7 @@ function finRappel(min){
   const t=Date.now();
   for(const a of actifs){if(a.essai)continue;if(min)pause[a.c]=t+min*6e4;else vus[a.c]=t}
   for(const c in vus)if(t-vus[c]>864e5*400)delete vus[c];
-  ecrire('vus',vus);if(min&&!actifs.every(a=>a.essai))dire(`Rappel dans ${min} min`);
+  ecrire('vus',vus);ecrire('pause',pause);if(min&&!actifs.every(a=>a.essai))dire(`Rappel dans ${min} min`);
   actifs=[];silence();al.close();al.innerHTML=''}
 al.addEventListener('cancel',e=>e.preventDefault());
 let ac=null,boucle=0,fin=0;
@@ -631,28 +719,28 @@ const SVG={accueil:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1
 const TITRE={accueil:'Accueil',agenda:'Agenda',courses:'Courses',reglages:'Réglages'};
 const VUES={
 accueil(){
-  const d=dispo().filter(x=>edition?!x.x:!x.x),caches=dispo().filter(x=>x.x);
+  const d=dispo().filter(x=>!x.x&&(x.p!=='agenda'||droit('a'))&&(x.p!=='courses'||droit('c'))),caches=dispo().filter(x=>x.x);
   return `${edition?`<div class="barre"><p>Glissez le bandeau d’une fenêtre vers une autre pour les échanger. Tirez le coin pour changer la taille.</p>${caches.map(x=>`<button class="btn" data-a="montre" data-p="${x.p}">+ ${PAN[x.p]}</button>`).join('')}<button class="btn" data-a="dispo0">Rétablir</button><button class="btn p" data-a="finedit">Terminé</button></div>`:''}
   <div class="accueil">${d.map(x=>`<section class="pan" data-p="${x.p}" style="--l:${x.l};--h:${x.h};${styleCoul(x.p)}">${CONTENU[x.p]()}${edition?`<div class="ed"><div class="poig" data-glisse>⠿ ${PAN[x.p]}</div><button class="btn" data-a="regp" data-p="${x.p}">Régler</button><div class="coin" data-taille></div></div>`:''}</section>`).join('')}</div>
-  ${edition?'':'<p class="perso" style="text-align:right;margin:8px 0 0"><button class="lien" data-a="edit">Personnaliser l’accueil</button></p>'}`},
+  ${edition?'':'<p class="perso" style="text-align:right;margin:8px 0 0"><button class="lien" data-a="regl" data-n="accueil">Réglages de l’accueil</button></p>'}`},
 agenda(){
   const[a,m]=mois.split('-').map(Number),un=`${mois}-01`,dec0=(dt(un).getDay()+6)%7,nb=Math.ceil((dec0+new Date(a,m,0).getDate())/7)*7;
   let g='';for(let i=0;i<nb;i++){const k=dec(un,i-dec0),e=duJour(k).filter(x=>!filtreG||x.g===filtreG);
     g+=`<button class="j ${k.slice(0,7)!==mois?'hors':''} ${k===auj()?'auj':''}" data-a="jour" data-k="${k}" aria-pressed="${k===jour}" aria-label="${fmt(k,{day:'numeric',month:'long'})}, ${e.length} événement${e.length>1?'s':''}"><span class="n">${+k.slice(8)}</span><span class="pts">${e.slice(0,4).map(x=>`<s style="background:${coulEv(x)}"></s>`).join('')}</span>${e.slice(0,e.length>3?2:3).map(x=>`<span class="tx" style="${styleChip(x)}">${esc(maj(x.n))}</span>`).join('')}${e.length>3?`<span class="tx">+ ${e.length-2}</span>`:''}</button>`}
-  return `<div class="tete ag"><h1>${fmt(un,{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h1>${btnMoi()}${cfg.code?`<button class="btn ic" data-a="${verrou()?'ouvrirp':'fermerp'}" aria-label="${verrou()?'Afficher':'Masquer'} les rappels confidentiels">${verrou()?CADENAS:CADENAS.replace('a4 4 0 0 1 8 0v3','a4 4 0 0 1 7.5-2')}</button>`:''}<button class="btn ic" data-a="mois" data-n="-1" aria-label="Mois précédent">‹</button><button class="btn" data-a="auj">Auj.</button><button class="btn ic" data-a="mois" data-n="1" aria-label="Mois suivant">›</button></div>
+  return `<div class="tete ag"><h1>${fmt(un,{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h1>${btnMoi()}${cfg.code?`<button class="btn ic" data-a="${verrou()?'ouvrirp':'fermerp'}" aria-label="${verrou()?'Afficher':'Masquer'} les rappels confidentiels">${verrou()?CADENAS:CADENAS.replace('a4 4 0 0 1 8 0v3','a4 4 0 0 1 7.5-2')}</button>`:''}<button class="btn ic" data-a="mois" data-n="-1" aria-label="Mois précédent">‹</button><button class="btn" data-a="auj">Auj.</button><button class="btn ic" data-a="mois" data-n="1" aria-label="Mois suivant">›</button><button class="btn ic" data-a="regl" data-n="agenda" aria-label="Réglages de l’agenda"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${SVG.reglages}</svg></button></div>
   <div class="agenda"><section class="carte" style="padding:10px"><div class="mois">${['lun','mar','mer','jeu','ven','sam','dim'].map(x=>`<i>${x}</i>`).join('')}${g}</div><div class="legende" role="group" aria-label="Filtrer par catégorie">${cats().map(c=>`<button data-a="filtre" data-k="${esc(c.k)}" aria-pressed="${c.k===filtreG}" style="${surb(c.c)}${filtreG&&c.k!==filtreG?';opacity:.45':''}">${esc(c.n)}</button>`).join('')}</div></section>
-  <section class="carte"><header><h2>${long(jour)}</h2><button class="btn p" data-a="nouv" data-k="${jour}">+ Ajouter</button></header>${duJour(jour).filter(x=>!filtreG||x.g===filtreG).map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}</section></div>`},
+  <section class="carte"><header><h2>${long(jour)}</h2>${droit('a')<2?'':`<button class="btn p" data-a="nouv" data-k="${jour}">+ Ajouter</button>`}</header>${duJour(jour).filter(x=>!filtreG||x.g===filtreG).map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}</section></div>`},
 courses(){
   const l=trie(tous('c')),f=l.filter(x=>!x.ok),o=l.filter(x=>x.ok),ligne=ligneArt;
-  return `<div class="tete"><h1>Courses</h1>${htmlEtat()}</div><form class="ajoutc" data-f="article"><input name="n" list="connus" placeholder="Article" aria-label="Article à ajouter" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><input name="q" placeholder="Qté" inputmode="decimal" aria-label="Quantité ou poids" autocomplete="off"><select name="u" aria-label="Unité">${optU('')}</select><select name="r" aria-label="Type"><option value="">Type auto</option>${optR('')}</select><button class="btn p" aria-label="Ajouter">+</button></form><div class="rayons">${rayons().map((R,i)=>{const z=f.filter(x=>rangR(x.r)===i);return z.length?`<section class="carte"><h2>${esc(R.n)}</h2>${z.map(ligne).join('')}</section>`:''}).join('')||'<p class="doux">La liste est vide. Ajoutez un article ci-dessus.</p>'}</div>
+  return `<div class="tete"><h1>Courses</h1>${htmlEtat()}${droit('c')>=3?`<button class="btn ic" data-a="regl" data-n="courses" aria-label="Réglages des courses"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${SVG.reglages}</svg></button>`:''}</div>${droit('c')<2?'':`<form class="ajoutc" data-f="article"><input name="n" list="connus" placeholder="Article" aria-label="Article à ajouter" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><input name="q" placeholder="Qté" inputmode="decimal" aria-label="Quantité ou poids" autocomplete="off"><select name="u" aria-label="Unité">${optU('')}</select><select name="r" aria-label="Type"><option value="">Type auto</option>${optR('')}</select><button class="btn p" aria-label="Ajouter">+</button></form>`}<div class="rayons">${rayons().map((R,i)=>{const z=f.filter(x=>rangR(x.r)===i);return z.length?`<section class="carte"><h2>${esc(R.n)}</h2>${z.map(ligne).join('')}</section>`:''}).join('')||'<p class="doux">La liste est vide.</p>'}</div>
   ${o.length?`<section class="carte"><header><h2>Dans le panier (${o.length})</h2><button class="btn" data-a="vider">Vider</button></header>${o.map(ligne).join('')}</section>`:''}`},
 reglages(){
-  const s=simple(),R=rap(),sec=(k,t,i,c)=>`<details data-s="${k}" ${ouverts.has(k)?'open':''}><summary>${t}<small>${i}</small></summary><div>${c}</div></details>`,opt=(l,v)=>l.map(([k,t])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${t}</option>`).join('');
-  return `<div class="tete"><h1>Réglages</h1>${htmlEtat()}</div><div class="reg">
-  ${membres().length?sec('moi','Utilisateur',esc(moi()?.n||(cfg.moi===''?'Appareil partagé':'À choisir')),`<p class="doux petit">Votre photo ou icône apparaît sur les événements que vous ajoutez.</p>${listeMoi()}${moi()?`<div class="actions"><button class="btn p" data-a="pers" data-id="${esc(cfg.moi)}">Ma photo ou mon icône</button></div>`:''}`):''}
-  ${s?'':sec('fam','Famille',esc(membres().map(m=>m.n).join(', ')),`${membres().map(m=>`<button class="pers" data-a="pers" data-id="${esc(m.id)}">${av(m,44)}<span><b>${esc(m.n)}</b><span class="doux petit">Photo, icône, couleur</span></span></button>`).join('')}<form class="ligne" data-f="membre" style="margin-top:8px"><input name="n" placeholder="Prénom" aria-label="Prénom à ajouter" maxlength="30" autocomplete="off"><button class="btn p">Ajouter</button></form>`)}
-  ${s?'':sec('agc','Catégories de l’agenda',cats().length+' catégories',`<p class="doux petit">Leur couleur surligne les événements dans le calendrier, pour toute la famille.</p>${cats().map(x=>`<div class="ligne"><input type="color" value="${coul(x.c)}" data-c="gc" data-k="${esc(x.k)}" aria-label="Couleur de ${esc(x.n)}"><input value="${esc(x.n)}" data-c="gn" data-k="${esc(x.k)}" maxlength="30" aria-label="Nom de la catégorie"><button class="btn ic r" data-a="gsup" data-k="${esc(x.k)}" aria-label="Supprimer ${esc(x.n)}">✕</button></div>`).join('')}<form class="ligne" data-f="categorie"><input type="color" name="c" value="#7a5bd0" aria-label="Couleur"><input name="n" placeholder="Nouvelle catégorie" aria-label="Nouvelle catégorie" maxlength="30" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="g0">Rétablir les catégories d’origine</button>`)}
-  ${s?'':sec('cou','Courses',rayons().length+' types',`<p class="doux petit">La liste suit cet ordre, pour toute la famille. Rangez-le comme les rayons de votre magasin.</p>${rayons().map((x,i,l)=>`<div class="ligne"><input value="${esc(x.n)}" data-c="rn" data-k="${esc(x.k)}" maxlength="40" aria-label="Nom du type"><button class="btn ic" data-a="rayd" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Monter ${esc(x.n)}">↑</button><button class="btn ic" data-a="rayd" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Descendre ${esc(x.n)}">↓</button>${x.k==='Autre'?'<span class="ic"></span>':`<button class="btn ic r" data-a="rays" data-i="${i}" aria-label="Supprimer ${esc(x.n)}">✕</button>`}</div>`).join('')}<form class="ligne" data-f="rayon"><input name="n" placeholder="Nouveau type, ex. Bricolage" aria-label="Nouveau type" maxlength="40" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="ray0">Rétablir l’ordre d’origine</button>`)}
+  const s=simple(),R=rap(),sec=(k,t,i,c)=>!visible(k)?'':`<details data-s="${k}" ${ouverts.has(k)?'open':''}><summary>${t}<small>${i}</small></summary><div>${c}</div></details>`,opt=(l,v)=>l.map(([k,t])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${t}</option>`).join('');
+  return `<div class="tete">${sousR?`<button class="btn ic" data-a="retourR" aria-label="Retour">‹</button>`:''}<h1>${sousR?'Réglages : '+TITRE[sousR].toLowerCase():'Réglages'}</h1>${htmlEtat()}</div><div class="reg">
+  ${membres().length?sec('moi','Utilisateur',esc(moi()?.n||(cfg.moi===''?'Appareil partagé':'À choisir')),`<p class="doux petit">Votre photo ou icône apparaît sur les événements que vous ajoutez.</p>${cfg.compte==null?listeMoi():cfg.compte===''?'<p>Appareil partagé</p>':''}${moi()?`<div class="actions"><button class="btn p" data-a="pers" data-id="${esc(cfg.moi)}">Ma photo ou mon icône</button></div>`:''}`):''}
+  ${!estAdmin()||s&&!proprio()?'':sec('fam',proprio()?'Comptes et droits':'Famille',esc(membres().map(m=>m.n).join(', ')),`${membres().map(m=>`<button class="pers" data-a="pers" data-id="${esc(m.id)}">${av(m,44)}<span><b>${esc(m.n)}</b><span class="doux petit">${proprio()?.m===m.id?'Propriétaire':proprio()?(m.off?'Accès coupé':(ROLES[roleDe(m.p)]?.[0]||'Personnalisé')+(m.jt?', lien créé':'')):'Photo, icône, couleur'}</span></span></button>`).join('')}${proprio()?`<button class="pers" data-a="partage"><span style="width:44px;display:grid;place-items:center">${PARTAGE}</span><span><b>Appareil partagé</b><span class="doux petit">${items.partage?.off?'Accès coupé':ROLES[roleDe(items.partage?.p)]?.[0]||'Personnalisé'}</span></span></button><h3>Créer un compte</h3>`:''}<form class="ligne" data-f="membre" style="margin-top:8px"><input name="n" placeholder="Prénom" aria-label="Prénom à ajouter" maxlength="30" autocomplete="off">${proprio()?`<select name="role" aria-label="Profil">${Object.entries(ROLES).map(([k,[n]])=>`<option value="${k}">${n}</option>`).join('')}</select>`:''}<button class="btn p">${proprio()?'Créer':'Ajouter'}</button></form>${proprio()?'':'<p class="doux petit">Pour choisir les droits et envoyer un lien d’accès, définissez d’abord le propriétaire.</p>'}`)}
+  ${droit('a')<4?'':sec('agc','Catégories de l’agenda',cats().length+' catégories',`<p class="doux petit">Leur couleur surligne les événements dans le calendrier, pour toute la famille.</p>${cats().map(x=>`<div class="ligne"><input type="color" value="${coul(x.c)}" data-c="gc" data-k="${esc(x.k)}" aria-label="Couleur de ${esc(x.n)}"><input value="${esc(x.n)}" data-c="gn" data-k="${esc(x.k)}" maxlength="30" aria-label="Nom de la catégorie"><button class="btn ic r" data-a="gsup" data-k="${esc(x.k)}" aria-label="Supprimer ${esc(x.n)}">✕</button></div>`).join('')}<form class="ligne" data-f="categorie"><input type="color" name="c" value="#7a5bd0" aria-label="Couleur"><input name="n" placeholder="Nouvelle catégorie" aria-label="Nouvelle catégorie" maxlength="30" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="g0">Rétablir les catégories d’origine</button>`)}
+  ${droit('c')<3?'':sec('cou','Types de courses',rayons().length+' types',`<p class="doux petit">La liste suit cet ordre, pour toute la famille. Rangez-le comme les rayons de votre magasin.</p>${rayons().map((x,i,l)=>`<div class="ligne"><input value="${esc(x.n)}" data-c="rn" data-k="${esc(x.k)}" maxlength="40" aria-label="Nom du type"><button class="btn ic" data-a="rayd" data-i="${i}" data-n="-1" ${i?'':'disabled'} aria-label="Monter ${esc(x.n)}">↑</button><button class="btn ic" data-a="rayd" data-i="${i}" data-n="1" ${i<l.length-1?'':'disabled'} aria-label="Descendre ${esc(x.n)}">↓</button>${x.k==='Autre'?'<span class="ic"></span>':`<button class="btn ic r" data-a="rays" data-i="${i}" aria-label="Supprimer ${esc(x.n)}">✕</button>`}</div>`).join('')}<form class="ligne" data-f="rayon"><input name="n" placeholder="Nouveau type, ex. Bricolage" aria-label="Nouveau type" maxlength="40" autocomplete="off"><button class="btn p">Ajouter</button></form><button class="btn" data-a="ray0">Rétablir l’ordre d’origine</button>`)}
   ${sec('rap','Rappels',R.on?SONS[R.son]:'Désactivés',`<label class="inter"><input type="checkbox" data-c="rap" data-k="on" ${R.on?'checked':''}>Afficher les rappels sur cet appareil</label>
    <label class="ch">Rappel proposé pour un nouvel événement<select data-c="rap" data-k="def">${opt(DELAIS,R.def)}</select></label>
    <label class="ch">Sonnerie<select data-c="rap" data-k="son">${opt(Object.entries(SONS),R.son)}</select></label>
@@ -661,28 +749,32 @@ reglages(){
    <label class="ch">Heure de référence des événements sans heure<input type="time" data-c="rap" data-k="jour" value="${esc(R.jour)}"></label>
    <button class="btn p" data-a="essai">Tester le rappel</button><p class="doux petit" style="margin-top:10px">L’appli doit être ouverte à l’écran pour sonner.</p>`)}
   ${sec('conf','Confidentiel',cfg.code?.r?'Nouveau code à créer':cfg.code?'Code actif':'Sans code',`<p class="doux petit">Les événements marqués « Confidentiel » restent sur cet appareil. Avec un code, ils sont aussi masqués ici, et la fenêtre de rappel n’affiche pas leur titre.</p><div class="actions"><button class="btn p" data-a="coden">${cfg.code?.r?'Créer votre nouveau code':cfg.code?'Changer le code':'Créer un code'}</button>${cfg.code&&!cfg.code.r?`<button class="btn" data-a="codex">Retirer le code</button><button class="btn r" data-a="codeo">Code oublié</button>`:''}</div>`)}
-  ${membres().length&&(proprio()||!s)?sec('pro','Propriétaire',esc(proprio()?pers(proprio().m)?.n||'Défini':'À définir'),`<p class="doux petit">Le propriétaire peut réinitialiser un code confidentiel oublié, sans voir les rappels concernés.</p><div class="actions">${proprio()?'<button class="btn p" data-a="razloin">Réinitialiser un code</button><button class="btn" data-a="proprio">Changer le mot de passe</button>':'<button class="btn p" data-a="proprio">Définir le propriétaire</button>'}</div>`):''}
+  ${membres().length&&(proprio()||!s)?sec('pro','Propriétaire',esc(proprio()?pers(proprio().m)?.n||'Défini':'À définir'),`<p class="doux petit">Le propriétaire crée les comptes, choisit les droits et réinitialise les codes confidentiels oubliés.</p><div class="actions">${proprio()?estAdmin()?'<button class="btn p" data-a="razloin">Réinitialiser un code</button><button class="btn" data-a="proprio">Changer le mot de passe</button><button class="btn" data-a="quitadm">Quitter le mode propriétaire</button>':'<button class="btn p" data-a="modeadm">Passer en mode propriétaire</button>':'<button class="btn p" data-a="proprio">Définir le propriétaire</button>'}</div>`):''}
   ${s?'':sec('acc','Accueil','Fenêtres et couleurs',`<p class="doux petit">Déplacez, redimensionnez, colorez ou masquez chaque fenêtre.</p><div class="actions"><button class="btn p" data-a="edit">Personnaliser l’accueil</button><button class="btn" data-a="dispo0">Rétablir</button></div>`)}
   ${sec('fon','Fond d’écran',fond.ids.length>1&&fond.iv?'Diaporama':fond.ids.length?'Photo':fond.c?'Couleur':'D’origine',`<p class="doux petit">Une photo reste fixe. Avec plusieurs, elles peuvent changer toutes seules, comme sur un ordinateur.</p>${fond.ids.length?`<div class="vign">${fond.ids.map(x=>`<div data-id="${esc(x)}"><button data-a="fsup" data-id="${esc(x)}" aria-label="Retirer cette photo">✕</button></div>`).join('')}</div>`:''}<div class="actions" style="margin-bottom:14px"><label class="btn p">Ajouter des photos<input type="file" accept="image/*" multiple data-c="fph" hidden></label>${fond.ids.length||fond.c?'<button class="btn" data-a="fond0">Fond d’origine</button>':''}</div>
    ${fond.ids.length>1?`<label class="ch">Changer de photo<select data-c="fiv">${opt([[0,'Jamais, photo fixe'],[1,'Toutes les minutes'],[5,'Toutes les 5 minutes'],[15,'Toutes les 15 minutes'],[30,'Toutes les 30 minutes'],[60,'Toutes les heures'],[1440,'Chaque jour']],fond.iv)}</select></label><label class="inter"><input type="checkbox" data-c="fal" ${fond.al?'checked':''}>Ordre aléatoire</label><div class="actions" style="margin-bottom:14px"><button class="btn" data-a="fsuiv">Photo suivante</button></div>`:''}
    ${fond.ids.length?`<label class="ch">Atténuer la photo<input type="range" min="0" max="85" value="${+fond.v}" data-c="fv"></label>`:`<div class="ligne"><input type="color" value="${coul(fond.c||'#e9efec')}" data-c="fc" aria-label="Couleur de fond"><span>Ou une couleur unie</span></div>`}<p class="doux petit">Propre à cet appareil, jamais envoyé aux autres.</p>`)}
-  ${s?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button>`)}
-  ${sec('syn','Synchronisation',synchro?'Reliée':'Non reliée',synchro?`<div class="actions">${s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button></div>`:`<p class="doux petit">Collez l’invitation envoyée depuis un appareil déjà relié.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="FAMILLE1.…" aria-label="Invitation" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil de la famille</h3><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
-  ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p><button class="btn p" data-a="copies">Revenir à une copie</button>${s?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
+  ${!droit('m')?'':sec('met','Météo',esc(reglages().ville||'Aucune ville'),`<button class="btn" data-a="ville">Choisir la ville</button>`)}
+  ${sec('syn','Synchronisation',synchro?'Reliée':'Non reliée',synchro?`<div class="actions">${cfg.compte!=null?'<p>Relié par un lien d’accès.</p>':`${proprio()||s?'':'<button class="btn p" data-a="inviter">Inviter un appareil</button>'}<button class="btn r" data-a="delier">Délier cet appareil</button>`}</div>${proprio()&&estAdmin()?'<p class="doux petit" style="margin-top:10px">Pour ajouter quelqu’un, créez son compte dans Comptes et droits.</p>':''}`:`<p class="doux petit">Collez le lien d’accès reçu du propriétaire.</p><form data-f="joindre"><div class="ligne"><input name="i" placeholder="https://…#acces=…" aria-label="Lien d’accès" autocomplete="off" autocapitalize="off"><button class="btn p">Rejoindre</button></div></form>${s?'':'<h3>Premier appareil de la famille</h3><form data-f="creer"><label class="ch">Adresse de la base Firebase<input name="u" placeholder="https://….firebasedatabase.app" autocomplete="off" autocapitalize="off" inputmode="url"></label><button class="btn">Créer la famille</button></form>'}`)}
+  ${sec('sau','Sauvegarde','Automatique',`<p>Chaque modification est enregistrée aussitôt. Une copie de secours est faite juste après, à la fermeture et toutes les 5 minutes.</p><p class="doux petit">Dernière copie : <span id="dercopie">${derniere?quandCopie(derniere):'en attente'}</span></p>${estAdmin()?'<button class="btn p" data-a="copies">Revenir à une copie</button>':''}${s||!estAdmin()?'':`<h3>Fichier à garder ailleurs${cfg.sauve?', dernier le '+new Date(cfg.sauve).toLocaleDateString('fr-FR'):''}</h3><p class="doux petit">Un fichier avec l’agenda, les courses et la famille, à ranger par exemple sur Mega.</p><label class="inter"><input type="checkbox" data-c="sauvep" ${cfg.sauvep&&!verrou()?'checked':''}>Inclure mes rappels confidentiels, lisibles dans le fichier</label><div class="actions"><button class="btn p" data-a="sauve">Envoyer vers Mega…</button>${N?'<button class="btn" data-a="sauvef">Enregistrer un fichier</button>':''}<button class="btn" data-a="restaure">Restaurer</button></div><input type="file" id="fich" accept=".json,application/json,text/plain,application/octet-stream" hidden>`}`)}
   ${sec('sys','Application','Version '+VERSION,`<label class="ch">Affichage de cet appareil<select data-c="aff">${opt([['complet','Complet : accueil et gestion'],['simple','Simple : courses et agenda']],s?'simple':'complet')}</select></label>${N?`<label class="ch">Adresse de votre page GitHub<input data-c="site" value="${esc(cfg.site||'')}" placeholder="https://nom.github.io/famille/" inputmode="url" autocapitalize="off" autocomplete="off"></label><button class="btn" data-a="maj">Chercher une mise à jour</button>`:'<p class="doux petit">L’appli se met à jour seule à l’ouverture.</p>'}
    <h3>Remise à zéro</h3><button class="btn r" data-a="raz">Tout effacer sur cet appareil</button>`)}</div>`}
 };
+// Chaque onglet a ses réglages ; l'onglet Réglages ne garde que ce qui concerne toute l'appli
+const SOUS={accueil:['acc','fon','met'],agenda:['agc','rap','conf'],courses:['cou']};
+let sousR='';
+const visible=k=>sousR?SOUS[sousR].includes(k):!Object.values(SOUS).flat().includes(k)||simple()&&k==='fon';
 const ouverts=new Set();
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.s;if(k)e.target.open?ouverts.add(k):ouverts.delete(k)},true);
 function rendre(){
   if(vue!=='accueil')edition=false;
-  const o=simple()?['courses','agenda','reglages']:['accueil','agenda','courses','reglages'];
-  if(!o.includes(vue))vue=o[0];
-  $('#nav').innerHTML=o.map(v=>`<button data-v="${v}" ${v===vue?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${SVG[v]}</svg>${TITRE[v]}</button>`).join('');
+  const o=(simple()?['courses','agenda','reglages']:['accueil','agenda','courses','reglages']).filter(v=>v==='courses'?droit('c'):v==='agenda'?droit('a'):true);
+  if(!o.includes(vue))vue=o[0];if(vue!=='reglages')sousR='';const onglet=sousR||vue;
+  $('#nav').innerHTML=o.map(v=>`<button data-v="${v}" ${v===onglet?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${SVG[v]}</svg>${TITRE[v]}</button>`).join('');
   const def={};for(const c of document.querySelectorAll('.pan .corps'))def[c.parentNode.dataset.p]=c.scrollTop;
   $('#vue').innerHTML=VUES[vue]();
   for(const c of document.querySelectorAll('.pan .corps'))c.scrollTop=def[c.parentNode.dataset.p]||0;
-  $('#connus').innerHTML=[...new Set(Object.values(items).filter(x=>x.t==='c'&&(x.d||x.ok)).map(x=>x.n))].slice(0,300).map(n=>`<option value="${esc(n)}">`).join('');
+  $('#connus').innerHTML=[...new Set(Object.values(items).filter(x=>x.t==='c'&&(x.d||x.ok)&&valide(x)).map(x=>x.n))].slice(0,300).map(n=>`<option value="${esc(n)}">`).join('');
   if($('.vign'))vignettes();
   tic();
 }
@@ -692,12 +784,14 @@ function rafraichir(){
   const a=document.activeElement;
   if(a&&$('#vue').contains(a)&&a.matches('input,select')){
     if(vue==='reglages')return;
-    const v=a.value,p=a.selectionStart;rendre();const b=$('#vue [data-f=article] input');
-    if(b){b.value=v;b.focus();try{b.setSelectionRange(p,p)}catch{}}
-  }else rendre();
+    const f=$('#vue [data-f=article]'),v=f&&[...f.elements].map(x=>x.value),i=f?[...f.elements].indexOf(a):-1,p=a.selectionStart;rendre();
+    const g=$('#vue [data-f=article]');if(g&&v){v.forEach((x,j)=>{if(g.elements[j]&&g.elements[j].name)g.elements[j].value=x});const b=g.elements[i];if(b){b.focus();try{b.setSelectionRange(p,p)}catch{}}}
+  }else{
+    const f=$('#vue [data-f=article]'),v=f&&[...f.elements].map(x=>x.value);rendre();
+    const g=$('#vue [data-f=article]');if(g&&v&&v.some(x=>x))v.forEach((x,j)=>{if(g.elements[j]?.name)g.elements[j].value=x})}
 }
 let dernier=auj();
-function tic(){appliquerRaz();tournerFond();demanderMoi();if(ouvertJusqua&&Date.now()>ouvertJusqua)masquer();const h=$('#heure');if(h){const d=new Date();h.textContent=p2(d.getHours())+':'+p2(d.getMinutes())}
+function tic(){controler();if(admJusqua&&Date.now()>admJusqua){admJusqua=0;rafraichir()}appliquerRaz();tournerFond();demanderMoi();if(ouvertJusqua&&Date.now()>ouvertJusqua)masquer();const h=$('#heure');if(h){const d=new Date();h.textContent=p2(d.getHours())+':'+p2(d.getMinutes())}
   if(dernier!==auj()){if(jour===dernier){jour=auj();mois=jour.slice(0,7)}dernier=auj();rafraichir()}}
 let fo=format();addEventListener('resize',()=>{if(fo!==format()){fo=format();rafraichir()}});
 setInterval(tic,5000);setInterval(verifier,5000);setInterval(meteo,6e5);
@@ -715,7 +809,8 @@ function brouillon(){
   for(const k in b.d)if(k!=='pv'&&f.elements[k])f.elements[k].value=b.d[k];
   for(const k of['pv','r','rep'])f.elements[k].dispatchEvent(new Event('change',{bubbles:true}));
   dire('Saisie interrompue récupérée')}
-dlg.addEventListener('click',e=>{if(e.target===dlg)fermer()});
+// Toucher à côté ne ferme pas un formulaire, pour ne pas perdre la saisie
+dlg.addEventListener('click',e=>{if(e.target===dlg&&!$('form',dlg))fermer()});
 function confirmer(t,ok,bouton='Confirmer'){ouvrir(`<h2>${esc(t)}</h2><div class="actions"><button class="btn r" id="oui">${esc(bouton)}</button><button class="btn" data-a="fermer">Annuler</button></div>`);$('#oui').onclick=()=>{fermer();ok()}}
 function formEv(id,k){
   const e=id?lu(id):{j:k,r:rap().def===''?undefined:+rap().def};
@@ -781,7 +876,7 @@ async function majNatif(voir){
 let sw;function majWeb(){sw?.update().catch(()=>{})}
 
 /* ---------- actions ---------- */
-async function effacer(){flux?.close();clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','prives','brouillon','fond'])try{localStorage.removeItem(k)}catch{}location.reload()}
+async function effacer(){flux?.close();clearTimeout(relance);contenuCopie='x';copier=async()=>{};clearTimeout(copieT);try{await copies('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}for(const k of['items','sales','cfg','synchro','meteo','vus','pause','prives','brouillon','fond'])try{localStorage.removeItem(k)}catch{}location.reload()}
 const A={
   edit(){vue='accueil';edition=true;rendre();scrollTo(0,0)}, finedit(){edition=false;rendre()},
   regp(d){formPan(d.p)}, teinte(d){cfg.coul={...cfg.coul,[d.p]:d.n};saveCfg();rendre();formPan(d.p)},
@@ -794,8 +889,14 @@ const A={
   async copies(){await copier();let l=[];try{l=(await copies('readonly',o=>o.getAll())).reverse()}catch{}
     ouvrir(`<h2>Revenir à une copie</h2><p class="doux petit">Les éléments de la copie reprennent leur état de ce moment. Ce que vous avez ajouté depuis est conservé.</p>${l.map(x=>{const v=Object.values(x.items).filter(y=>!y.d),n=t=>v.filter(y=>y.t===t).length;return `<button class="ev" data-a="copie" data-t="${x.t}"><span>${quandCopie(x.t).replace(/^./,c=>c.toUpperCase())}<small>${n('e')} événement${n('e')>1?'s':''}, ${n('c')} article${n('c')>1?'s':''}</small></span></button>`}).join('')||'<p>Aucune copie pour le moment.</p>'}<div class="actions"><button class="btn" data-a="fermer">Fermer</button></div>`)},
   copie(d){confirmer(`Revenir à la copie faite ${quandCopie(+d.t)} ?${synchro?' Le changement s’appliquera à tous les appareils reliés.':''}`,async()=>{const o=await copies('readonly',b=>b.get(+d.t));if(o){reprendre(o);dire('Copie restaurée')}},'Restaurer')},
-  moi:formMoi, cestmoi(d){cfg.moi=d.id;saveCfg();if(dlg.open)fermer();rendre();dire(d.id?`Utilisateur : ${moi().n}`:'Appareil partagé')},
+  moi(){cfg.compte==null?formMoi():cfg.compte?formPers(cfg.compte):dire('Appareil partagé')},
+  cestmoi(d){if(cfg.compte!=null)return;if(proprio()&&!estAdmin())return mdpAdmin(()=>{admJusqua=0;A.cestmoi2(d)});A.cestmoi2(d)}, cestmoi2(d){if(d.id!==proprio()?.m)delete cfg.adm;cfg.moi=d.id;saveCfg();if(dlg.open)fermer();rendre();dire(d.id?`Utilisateur : ${moi().n}`:'Appareil partagé')},
   pers(d){formPers(d.id)}, ico(d){sauver(d.id,{...items[d.id],i:d.n,ph:''});formPers(d.id);rendre()}, sansimg(d){sauver(d.id,{...items[d.id],i:'',ph:''});formPers(d.id);rendre()},
+  acces(d){creerAcces(d.id)},
+  couper(d){const n=d.id?pers(d.id).n:'l’appareil partagé';confirmer(`Couper l’accès de ${n} ? Ses appareils reliés par lien seront déconnectés et vidés dès leur prochaine connexion.`,()=>{sauver(d.id||'partage',{...(d.id?items[d.id]:items.partage),off:1,jt:undefined});rendre();dire('Accès coupé')},'Couper l’accès')},
+  partage:formPartage, modeadm(){mdpAdmin(()=>{})}, quitadm(){delete cfg.adm;admJusqua=0;saveCfg();rendre();dire('Mode propriétaire quitté')},
+  regl(d){sousR=d.n;vue='reglages';ouverts.clear();if(SOUS[d.n].length===1||d.n==='courses')ouverts.add(SOUS[d.n][0]);rendre();scrollTo(0,0)}, retourR(){vue=sousR;sousR='';ouverts.clear();rendre();scrollTo(0,0)},
+  detail(d){const e=lu(d.id);ouvrir(`<h2>${esc(maj(e.n))}</h2><p>${long(d.k)}${e.h?', '+esc(e.h)+(e.h2?' à '+esc(e.h2):''):''}</p>${e.lieu?`<p>${esc(e.lieu)}</p>`:''}<p>Pour ${esc(qui(e)?.n||'toute la famille')}</p>${pers(e.cr)?`<p style="display:flex;align-items:center;gap:10px">${av(pers(e.cr),36)}Ajouté par ${esc(pers(e.cr).n)}</p>`:''}<div class="actions"><button class="btn p" data-a="fermer">Fermer</button></div>`)},
   filtre(d){filtreG=filtreG===d.k?'':d.k;rendre()}, async fond0(){fond={...fond,ids:[],i:0,c:''};photosF={};gardeFond();appliquerFond();rendre();try{await fonds('readwrite',o=>o.clear())}catch{}try{await fonds('readwrite',o=>o.clear())}catch{}},
   async fsup(d){const i=fond.ids.indexOf(d.id);fond.ids=fond.ids.filter(x=>x!==d.id);if(i<fond.i)fond.i--;delete photosF[d.id];gardeFond();appliquerFond();rendre();try{await fonds('readwrite',o=>o.delete(d.id))}catch{}}, fsuiv(){suivante()},
   gsup(d){const c=cats().find(x=>x.k===d.k);confirmer(`Supprimer la catégorie « ${c.n} » ? Ses événements restent, sans catégorie.`,()=>{if(filtreG===d.k)filtreG='';setCats(cats().filter(x=>x.k!==d.k))},'Supprimer')},
@@ -806,7 +907,7 @@ const A={
   codesup(){confirmer('Supprimer définitivement le code et tous les rappels confidentiels de cet appareil ?',async()=>{prives={};ecrire('prives',prives);try{const l=await copies('readonly',o=>o.getAll());await copies('readwrite',o=>{l.forEach(x=>o.put({...x,prives:{}}))})}catch{}delete cfg.code;ouvertJusqua=0;saveCfg();rendre()},'Tout supprimer')},
   proprio(){const P=proprio();ouvrir(`<h2>${P?'Changer le mot de passe':'Définir le propriétaire'}</h2><form data-f="proprio">${P?champP('a','Mot de passe actuel'):`<label class="ch">Propriétaire de l’appli<select name="m" required>${membres().map(m=>`<option value="${esc(m.id)}" ${m.id===cfg.moi?'selected':''}>${esc(m.n)}</option>`).join('')}</select></label>`}${champP('p','Mot de passe du propriétaire, 6 caractères minimum')}${champP('p2','Confirmer le mot de passe')}<p class="doux petit">N’utilisez pas un mot de passe qui vous sert ailleurs, et notez-le en lieu sûr.</p><div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
   razloin(){ouvrir(`<h2>Réinitialiser un code</h2><form data-f="razloin"><label class="ch">Code de<select name="m">${membres().map(m=>`<option value="${esc(m.id)}">${esc(m.n)}</option>`).join('')}<option value="">Appareil partagé</option></select></label>${champP('a','Mot de passe du propriétaire')}<p class="doux petit">Vous ne verrez pas ses rappels. Ils restent masqués sur son appareil jusqu’à ce qu’un nouveau code y soit créé : faites-le quand la personne a son appareil en main.</p><div class="actions"><button class="btn p">Réinitialiser</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`)},
-  fermer, ev:d=>formEv(d.id,d.k), nouv:d=>formEv('',d.k),
+  fermer, ev:d=>peutEv(lu(d.id))?formEv(d.id,d.k):A.detail(d), nouv:d=>formEv('',d.k),
   jour(d){jour=d.k;if(jour.slice(0,7)!==mois)mois=jour.slice(0,7);rendre()},
   mois(d){const[a,m]=mois.split('-').map(Number);mois=cle(new Date(a,m-1+ +d.n,1,12)).slice(0,7);jour=auj().startsWith(mois)?auj():mois+'-01';rendre()},
   auj(){jour=auj();mois=jour.slice(0,7);rendre()},
@@ -823,7 +924,7 @@ const A={
   supart(d){supprimer(d.id);fermer();rendre()},
   vider(){for(const x of tous('c'))if(x.ok)supprimer(x.id);rendre()},
   supm(d){confirmer(`Retirer ${items[d.id].n} ? Ses événements restent, pour toute la famille.`,()=>{supprimer(d.id);rendre()},'Retirer')},
-  ville:formVille, choixville(d){sauver('reglages',{...reglages(),t:'s',ville:d.n,lat:+d.lat,lon:+d.lon});fermer();rendre();meteo(1)},
+  ville(){droit('m')?formVille():dire('Vous ne pouvez pas changer la ville')}, choixville(d){sauver('reglages',{...reglages(),t:'s',ville:d.n,lat:+d.lat,lon:+d.lon});fermer();rendre();meteo(1)},
   racc:formRacc,
   rs(d){const l=[...racc()];l.splice(+d.i,1);setRacc(l);formRacc()},
   rh(d){const l=[...racc()],i=+d.i;[l[i-1],l[i]]=[l[i],l[i-1]];setRacc(l);formRacc()},
@@ -836,11 +937,12 @@ const A={
 window.fichierEnregistre=ok=>{if(ok){sauve();dire('Sauvegarde enregistrée')}else dire('Sauvegarde non enregistrée')};
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-v]');if(!b)return;
-  if(b.dataset.v){vue=b.dataset.v;rendre();scrollTo(0,0)}else A[b.dataset.a]?.(b.dataset)});
+  if(b.dataset.v){vue=b.dataset.v;sousR='';ouverts.clear();rendre();scrollTo(0,0)}else A[b.dataset.a]?.(b.dataset)});
 document.addEventListener('submit',async e=>{
   const f=e.target,t=f.dataset.f;if(!t)return;e.preventDefault();
   const d=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]));
-  if(t==='code'){
+  if(t==='admin'){if(!await verifP(d.a))return;cfg.adm=proprio().h;admJusqua=cfg.moi?0:Date.now()+6e5;saveCfg();fermer();const g=suiteAdm;suiteAdm=null;g?.();rendre();if(estAdmin())dire('Mode propriétaire activé')}
+  else if(t==='code'){
     if(Date.now()<bloque)return dire('Trop d’essais, réessayez dans 30 secondes');
     if(await empreinte(d.c,cfg.code.s)!==cfg.code.h){if(++essais>=5){essais=0;bloque=Date.now()+3e4}f.reset();return dire('Code incorrect')}
     essais=0;ouvertJusqua=Date.now()+3e5;apres?.()}
@@ -852,7 +954,7 @@ document.addEventListener('submit',async e=>{
   else if(t==='proprio'){
     if(d.p!==d.p2)return dire('Les deux mots de passe sont différents');if(d.p.length<6)return dire('6 caractères au minimum');
     const P=proprio();if(P&&!await verifP(d.a||''))return;
-    const sel=alea(16);sauver('proprio',{t:'s',m:P?P.m:d.m,s:sel,h:await lente(d.p,sel)});fermer();rendre();dire(P?'Mot de passe du propriétaire changé':'Propriétaire enregistré')}
+    if(P&&cfg.adm!==P.h)return;const sel=alea(16),h=await lente(d.p,sel),premier=!P;if(sauver('proprio',{t:'s',m:P?P.m:d.m,s:sel,h})===false)return;cfg.adm=h;if(premier)cfg.moi=d.m;if(!cfg.moi)admJusqua=Date.now()+6e5;saveCfg();fermer();rendre();dire(P?'Mot de passe du propriétaire changé':'Propriétaire enregistré')}
   else if(t==='razici'){if(!await verifP(d.a))return;codeVide();rendre();A.coden()}
   else if(t==='razloin'){if(!await verifP(d.a))return;sauver(cleR(d.m),{t:'s',q:alea(8)});fermer();rendre();dire('Code réinitialisé')}
   else if(t==='article'){if(d.q&&!faireQ(d.q,''))return dire('Quantité incorrecte, exemple : 1,5');ajouterArticle(d.n,d.q?faireQ(d.q,d.u):'',d.r);rendre();$('#vue [data-f=article] input')?.focus()}
@@ -872,10 +974,13 @@ document.addEventListener('submit',async e=>{
     if(d.pv){d.pv=1;d.m=''}if(avant&&!!avant.pv!==!!d.pv){supprimer(id);id='e'+alea(8)}
     sauver(id,{t:'e',...d,ex:avant?.ex});if(d.pv&&verrou())dire('Rappel confidentiel enregistré et masqué');fermer();jour=d.j;mois=d.j.slice(0,7);rendre()}
   else if(t==='art'){if(!d.n)return;d.n=maj(d.n);if(d.q&&+d.q.replace(',','.')!==0&&!faireQ(d.q,''))return dire('Quantité incorrecte, exemple : 1,5');d.q=faireQ(d.q||0,d.u);delete d.u;sauver(f.dataset.id,{...items[f.dataset.id],...d});fermer();rendre()}
-  else if(t==='membre'){if(!d.n)return;const P=['#1976d2','#d1495b','#2e9e5b','#8e5bd0','#e08a00','#0097a7','#c2468f','#6d7f2c'];sauver('m'+alea(8),{t:'m',n:maj(d.n),c:P[membres().length%P.length]});rendre();$('[data-f=membre] input').focus()}
+  else if(t==='membre'){if(!d.n)return;const P=['#1976d2','#d1495b','#2e9e5b','#8e5bd0','#e08a00','#0097a7','#c2468f','#6d7f2c'];const id='m'+alea(8);sauver(id,{t:'m',n:maj(d.n),c:P[membres().length%P.length],p:d.role?{...ROLES[d.role][1]}:undefined});rendre();if(proprio()&&d.role)formPers(id);else $('[data-f=membre] input')?.focus()}
   else if(t==='categorie'){if(!d.n)return dire('Donnez un nom à la catégorie');setCats([...cats(),{k:'g'+alea(5),n:maj(d.n),c:d.c}])}
   else if(t==='rayon'){if(!d.n)return;const l=[...rayons()],i=l.findIndex(x=>x.k==='Autre');l.splice(i,0,{k:'r'+alea(5),n:maj(d.n)});setRayons(l);$('[data-f=rayon] input').focus()}
-  else if(t==='joindre'){const s=lireInvitation(d.i);if(!s)return dire('Invitation incomplète ou incorrecte');document.activeElement.blur();activer(s);dire('Appareil relié')}
+  else if(t==='joindre'){const s=lireInvitation(d.i);if(!s)return dire('Invitation incomplète ou incorrecte');document.activeElement.blur();if(s.m!=null)return proposer(s);
+    const n=tous('e').filter(x=>!x.pv).length+tous('c').length+membres().length;if(!n)return rejoindre(s,false);
+    ouvrir(`<h2>Cet appareil contient déjà des données</h2><p>Que faire de ses événements, articles et prénoms ? Vos rappels confidentiels sont conservés dans tous les cas.</p><div class="actions"><button class="btn p" id="rrem">Prendre ceux de la famille</button><button class="btn" id="rgar">Les ajouter à la famille</button><button class="btn" data-a="fermer">Annuler</button></div>`);
+    $('#rrem').onclick=()=>{fermer();rejoindre(s,false)};$('#rgar').onclick=()=>{fermer();rejoindre(s,true)}}
   else if(t==='creer'){const u=urlBase(d.u);if(!u)return dire('Adresse attendue : https://….firebasedatabase.app');document.activeElement.blur();activer({url:u,code:alea(16)})}
   else if(t==='lien'){let u;try{u=new URL(/^https?:/i.test(d.u)?d.u:'https://'+d.u)}catch{return dire('Adresse incorrecte')}setRacc([...racc(),{k:'lien',n:d.n,u:u.href}]);formRacc()}
   else if(t==='ville'){const z=$('#villes');z.innerHTML='<p class="doux">Recherche…</p>';
@@ -888,6 +993,10 @@ document.addEventListener('change',e=>{
   if(e.target.id==='fich'&&e.target.files[0]){restaurer(e.target.files[0]);e.target.value=''}
   else if(c==='mc'){sauver(d.id,{...items[d.id],c:v});formPers(d.id);rendre()}
   else if(c==='mph'){if(e.target.files[0])photo(d.id,e.target.files[0])}
+  else if(c==='prole'||c==='pniv'){
+    const id=d.id,x=id==='partage'?{t:'s',...items.partage}:items[id],p={...(x.p||ROLES.adulte[1])};
+    if(c==='prole')Object.assign(p,ROLES[v][1]);else p[d.k]=d.k==='m'?(e.target.checked?1:0):+v;
+    sauver(id,{...x,p});id==='partage'?formPartage():formPers(id);rendre()}
   else if(c==='mn'&&v){sauver(d.id,{...items[d.id],n:v});rendre()}
   else if(c==='aff'){cfg.affichage=v;saveCfg();e.target.blur();rendre()}
   else if(c==='site'){cfg.site=v;saveCfg()}
@@ -907,9 +1016,9 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{const d=e.target.dataset;if(d.c==='fv'){fond.v=+e.target.value;gardeFond();appliquerFond()}if(d.c==='dim'){reglerP(d.p,{[d.k]:+e.target.value});rendre()}});
 // Bouton retour d'Android : ferme la fenêtre, puis revient à l'accueil
-window.retour=()=>{if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
+window.retour=()=>{if(sousR&&vue==='reglages'&&!dlg.open&&!al.open){A.retourR();return true}if(al.open)return true;if(edition&&!dlg.open){edition=false;rendre();return true}if(dlg.open){fermer();return true}const a=simple()?'courses':'accueil';if(vue!==a){vue=a;rendre();return true}return false};
 
-appliquerFond();rendre();connecter();meteo();majNatif();verifier();brouillon();demarrerCopies();
+appliquerFond();rendre();connecter();meteo();majNatif();verifier();brouillon();demarrerCopies();ouvrirLien();
 N?.pret();
 if(!N&&'serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>sw=r).catch(()=>{});
 navigator.storage?.persist?.().catch(()=>{});
