@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="18">
-<meta name="nouveautes" content="Menus : affichez seulement le midi ou le soir. Recettes : notez-les de 1 à 5 étoiles">
+<meta name="version" content="19">
+<meta name="nouveautes" content="Agenda : la date de fin suit la date de début et s’ouvre sur le bon mois">
 <meta name="apk" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1139,7 +1139,7 @@ function brouillon(){
   const id=b.id&&lu(b.id)?b.id:'';formEv(id,b.d.j||auj());const f=$('form',dlg);f.pv.checked=!!b.d.pv;
   for(const k in b.d)if(k!=='pv'&&f.elements[k])f.elements[k].value=b.d[k];
   for(const k of['pv','r','rep'])f.elements[k].dispatchEvent(new Event('change',{bubbles:true}));
-  dire('Saisie interrompue récupérée')}
+  if(!f.j2.value)f.j2.value=f.j.value;datesEv(f);dire('Saisie interrompue récupérée')}
 // Toucher à côté ne ferme pas un formulaire, pour ne pas perdre la saisie
 dlg.addEventListener('click',e=>{if(e.target===dlg&&!$('form',dlg))fermer()});
 function confirmer(t,ok,bouton='Confirmer'){ouvrir(`<h2>${esc(t)}</h2><div class="actions"><button class="btn r" id="oui">${esc(bouton)}</button><button class="btn" data-a="fermer">Annuler</button></div>`);$('#oui').onclick=()=>{fermer();ok()}}
@@ -1152,7 +1152,7 @@ function formEv(id,k){
   ${id?(!e.pv&&pers(e.cr)?`<p style="display:flex;align-items:center;gap:10px">${av(pers(e.cr),36)}Ajouté par ${esc(pers(e.cr).n)}</p>`:''):!moi()&&membres().length?`<label class="ch" id="lcr">Ajouté par<select name="cr"><option value="">Choisir</option>${membres().map(m=>`<option value="${esc(m.id)}" ${m.id===cfg.dernier?'selected':''}>${esc(m.n)}</option>`).join('')}</select></label>`:''}
   <label class="inter"><input type="checkbox" name="pv" value="1" ${e.pv?'checked':''}>Confidentiel, visible par moi seul</label><p id="lpv" class="doux petit" ${e.pv?'':'hidden'}>Reste sur cet appareil et n’est jamais envoyé aux autres.${cfg.code?'':' Si l’appareil est partagé, ajoutez un code dans Réglages, Confidentiel.'}</p>
   <label class="ch" id="lqui" ${e.pv?'hidden':''}>Pour<select name="m"><option value="">Toute la famille</option>${membres().map(m=>`<option value="${esc(m.id)}" ${m.id===e.m?'selected':''}>${esc(m.n)}</option>`).join('')}</select></label>
-  <div class="deux"><label class="ch">Du<input type="date" name="j" required value="${esc(e.j)}"></label><label class="ch">Au (facultatif)<input type="date" name="j2" value="${esc(e.j2)}"></label>
+  <div class="deux"><label class="ch">Du<input type="date" name="j" required value="${esc(e.j)}"></label><label class="ch">Au<input type="date" name="j2" value="${esc(e.j2||e.j)}"></label>
   <label class="ch">De<input type="time" name="h" value="${esc(e.h)}"></label><label class="ch">À<input type="time" name="h2" value="${esc(e.h2)}"></label></div>
   <label class="ch">Rappel<select name="r">${DELAIS.map(([v,t])=>`<option value="${v}" ${connu&&String(e.r??'')===String(v)?'selected':''}>${t}</option>`).join('')}<option value="x" ${connu?'':'selected'}>Personnalisé…</option></select></label>
   <div class="deux" id="lperso" ${connu?'hidden':''}><label class="ch">Combien avant<input type="number" name="rq" min="1" max="999" inputmode="numeric" value="${connu?20:e.r/u}"></label><label class="ch">Unité<select name="ru">${[[1,'minutes'],[60,'heures'],[1440,'jours']].map(([v,t])=>`<option value="${v}" ${v===u?'selected':''}>${t}</option>`).join('')}</select></label></div>
@@ -1161,8 +1161,14 @@ function formEv(id,k){
   <label class="ch">Lieu ou note<input name="lieu" maxlength="200" value="${esc(e.lieu)}" autocomplete="off"></label>
   ${e.rep?'<p class="doux petit">Les changements s’appliquent à toute la série.</p>':''}
   <div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button>${id?`<button type="button" class="btn r" data-a="supev" data-id="${esc(id)}" data-k="${esc(k)}">Supprimer</button>`:''}</div></form>`);
+  datesEv($('form',dlg));
   if(!id)$('[name=n]',dlg).focus();
 }
+// La date de fin suit la date de début en gardant la durée : son calendrier s'ouvre ainsi sur le bon mois
+function datesEv(f,decale){
+  const j=f.j.value,av=f.dataset.av;if(!j||j<'1900')return;
+  if(decale&&av&&av!==j)f.j2.value=dec(j,f.j2.value>av?num(f.j2.value)-num(av):0);
+  f.dataset.av=j;for(const x of[f.j2,f.fin])x.min=x.value&&x.value<j?'':j}
 function formRacc(){
   ouvrir(`<h2>Applications sur l’accueil</h2>${racc().map((r,i)=>`<div class="ligne"><span style="flex:1">${esc(r.n)}</span>${i?`<button class="btn ic" data-a="rh" data-i="${i}" aria-label="Monter ${esc(r.n)}">↑</button>`:''}<button class="btn ic r" data-a="rs" data-i="${i}" aria-label="Retirer ${esc(r.n)}">✕</button></div>`).join('')}
   ${N?'<h3>Ajouter une application installée</h3><input id="rech" placeholder="Rechercher" aria-label="Rechercher une application"><div class="apps" id="lapps" style="margin-top:10px"></div>':''}
@@ -1395,6 +1401,7 @@ document.addEventListener('submit',async e=>{
 });
 document.addEventListener('change',e=>{
   const c=e.target.dataset.c,d=e.target.dataset,v=e.target.value.trim();
+  if(e.target.form?.dataset.f==='ev'&&['j','j2','fin'].includes(e.target.name))datesEv(e.target.form,e.target.name==='j');
   if(e.target.id==='fich'&&e.target.files[0]){restaurer(e.target.files[0]);e.target.value=''}
   else if(c==='mc'){sauver(d.id,{...items[d.id],c:v});formPers(d.id);rendre()}
   else if(c==='mph'){if(e.target.files[0])photo(d.id,e.target.files[0])}
