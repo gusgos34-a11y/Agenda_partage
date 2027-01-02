@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="version" content="17">
-<meta name="nouveautes" content="Notifications sur iPhone quand l’appli est fermée, grâce à un petit serveur à installer une fois (Réglages, Notifications)">
+<meta name="version" content="18">
+<meta name="nouveautes" content="Menus : affichez seulement le midi ou le soir. Recettes : notez-les de 1 à 5 étoiles">
 <meta name="apk" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -169,7 +169,9 @@ nav button.pris{background:var(--jaune);color:#14241f!important;border-radius:14
 .repas{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:56px;width:100%;text-align:left;padding:7px 12px;border-radius:12px;background:var(--creux);border:1px solid var(--trait);font-weight:600;overflow-wrap:anywhere}
 .repas small{font-size:14px;font-weight:400;color:var(--doux)}.repas.vide{background:none;border-style:dashed;font-weight:400;color:var(--doux)}
 @media(max-width:599px){.jourm{grid-template-columns:1fr 1fr}.jourm h2{grid-column:1/-1}}
+.jourm.un{grid-template-columns:110px minmax(0,1fr)}.jourm.un h2{grid-column:auto}
 .pan .jourm{padding:4px 0;border-radius:0;background:none;outline:0;border-bottom:1px solid var(--trait)}
+.note{flex:none!important;color:#b87900;font-size:18px;letter-spacing:1px;white-space:nowrap}.note i{font-style:normal;opacity:.25}.noter{display:flex;margin:0 0 12px -8px}.noter button{width:48px;height:48px;font-size:32px;line-height:1;color:var(--doux);opacity:.45;background:none;border:0;padding:0}.noter button.on{color:#d08a00;opacity:1}
 .choix{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.choix .btn[aria-pressed=true]{background:var(--vert);border-color:var(--vert);color:var(--sur-vert)}
 .rec{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;text-align:left;padding:8px 14px;border-radius:14px;background:var(--carte);margin-bottom:8px}.rec span{flex:1;min-width:0;overflow-wrap:anywhere}.rec b,.rec small{display:block}.rec small{color:var(--doux);font-size:15px}
 .texte{white-space:pre-line;overflow-wrap:anywhere}
@@ -573,6 +575,8 @@ const htmlEv=e=>`<button class="ev" data-a="ev" data-id="${esc(e.id)}" data-k="$
 
 /* ---------- menus de la semaine ---------- */
 const MOM=[['midi','Midi'],['soir','Soir']];
+// Repas affichés sur cet appareil : les deux, le midi ou le soir. Les autres menus restent enregistrés.
+const momVus=()=>cfg.repas?MOM.filter(([m])=>m===cfg.repas):MOM;
 let semaine='';
 const lundi=k=>dec(k,-((dt(k).getDay()+6)%7));
 const idRepas=(k,m)=>'r'+k+m;
@@ -583,6 +587,9 @@ const fait=x=>!!x.ok||x.j<auj();
 const recettes=()=>Object.entries(items).filter(([,x])=>x.t==='k'&&!x.d&&valide(x)).map(([id,x])=>({id,...x})).sort((a,b)=>a.n.localeCompare(b.n));
 const recetteDe=n=>recettes().find(x=>sansAccent(x.n)===sansAccent(n||''));
 let modeMenu='semaine', filtreRec='';
+const noteDe=x=>Math.max(0,Math.min(5,Math.round(+x?.no)||0));
+const etoiles=x=>{const n=noteDe(x);return n?`<span class="note" role="img" aria-label="Note : ${n} sur 5">${'★'.repeat(n)}<i>${'★'.repeat(5-n)}</i></span>`:''};
+const etoilesChoix=id=>{const n=noteDe(items[id]);return `<div class="noter" role="group" aria-label="Note de la recette">${[1,2,3,4,5].map(i=>`<button type="button" data-a="noterec" data-id="${esc(id)}" data-n="${i}" class="${i<=n?'on':''}" aria-pressed="${i===n}" aria-label="${i} étoile${i>1?'s':''}">★</button>`).join('')}</div>`};
 const ouvrirWeb=u=>{if(N)N.ouvrir(u);else window.open(u,'_blank','noopener')};
 const MOTEURS={google:['Google',q=>'https://www.google.com/search?q='+encodeURIComponent('recette '+q)],marmiton:['Marmiton',q=>'https://www.marmiton.org/recettes/recherche.aspx?aqt='+encodeURIComponent(q)],youtube:['YouTube',q=>'https://www.youtube.com/results?search_query='+encodeURIComponent('recette '+q)]};
 function formCherche(plats,coches){
@@ -605,10 +612,10 @@ function lienRecu(l,titre){
   const t=titre.replace(/\s*[|–-]\s*[^|–-]*$/,'').trim();
   if(droit('r')<2)return dire('Votre accès ne permet pas d’ajouter de recette');
   if(l){vue='menus';modeMenu='recettes';rendre();formTrouve(t,l)}else dire('Aucun lien trouvé dans ce partage')}
-const platsSemaine=()=>{const d=semaine||lundi(auj());return[...new Set([0,1,2,3,4,5,6].flatMap(i=>MOM.map(([m])=>repas(dec(d,i),m))).filter(Boolean).map(x=>maj(x.n)))]};
+const platsSemaine=()=>{const d=semaine||lundi(auj());return[...new Set([0,1,2,3,4,5,6].flatMap(i=>momVus().map(([m])=>repas(dec(d,i),m))).filter(Boolean).map(x=>maj(x.n)))]};
 function ficheRecette(id){
   const x=items[id],p=droit('r')>=2;
-  ouvrir(`<h2>${esc(maj(x.n))}</h2>${x.ing?`<h3>Ingrédients</h3><p class="texte">${esc(x.ing)}</p>`:''}${x.et?`<h3>Préparation</h3><p class="texte">${esc(x.et)}</p>`:''}${!x.ing&&!x.et&&!x.l?'<p class="doux">Recette vide pour le moment.</p>':''}<div class="actions">${x.l?`<button class="btn p" data-a="lienrec" data-id="${esc(id)}">Ouvrir la page</button>`:''}${p?`<button class="btn p" data-a="planrec" data-id="${esc(id)}">Mettre au menu</button>`:''}${x.ing&&droit('c')>=2?`<button class="btn" data-a="coursesrec" data-id="${esc(id)}">Ingrédients aux courses</button>`:''}${p?`<button class="btn" data-a="modrec" data-id="${esc(id)}">Modifier</button>`:''}<button class="btn" data-a="fermer">Fermer</button></div>`)}
+  ouvrir(`<h2>${esc(maj(x.n))}</h2>${p?etoilesChoix(id):etoiles(x)}${x.ing?`<h3>Ingrédients</h3><p class="texte">${esc(x.ing)}</p>`:''}${x.et?`<h3>Préparation</h3><p class="texte">${esc(x.et)}</p>`:''}${!x.ing&&!x.et&&!x.l?'<p class="doux">Recette vide pour le moment.</p>':''}<div class="actions">${x.l?`<button class="btn p" data-a="lienrec" data-id="${esc(id)}">Ouvrir la page</button>`:''}${p?`<button class="btn p" data-a="planrec" data-id="${esc(id)}">Mettre au menu</button>`:''}${x.ing&&droit('c')>=2?`<button class="btn" data-a="coursesrec" data-id="${esc(id)}">Ingrédients aux courses</button>`:''}${p?`<button class="btn" data-a="modrec" data-id="${esc(id)}">Modifier</button>`:''}<button class="btn" data-a="fermer">Fermer</button></div>`)}
 function formRecette(id,pre={}){
   const x=id?items[id]:pre;
   ouvrir(`<h2>${id?'Modifier la recette':'Nouvelle recette'}</h2><form data-f="recette" data-id="${esc(id||'')}"><label class="ch">Nom<input name="n" required maxlength="120" value="${esc(x.n)}" autocomplete="off" autocapitalize="sentences"></label>
@@ -616,15 +623,16 @@ function formRecette(id,pre={}){
   <label class="ch">Ingrédients, un par ligne<textarea name="ing" rows="6" maxlength="3000">${esc(x.ing)}</textarea></label><label class="ch">Préparation<textarea name="et" rows="7" maxlength="6000">${esc(x.et)}</textarea></label>
   <div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button>${id?`<button type="button" class="btn r" data-a="suprec" data-id="${esc(id)}">Supprimer</button>`:''}</div></form>`)}
 function formPlan(n,ing){
-  ouvrir(`<h2>Mettre au menu</h2><p><b>${esc(maj(n))}</b></p><form data-f="plan" data-n="${esc(n)}"><div class="deux"><label class="ch">Jour<input type="date" name="k" required value="${auj()}"></label><label class="ch">Repas<select name="m"><option value="midi">Midi</option><option value="soir">Soir</option></select></label></div><div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('form',dlg)._ing=ing||''}
+  ouvrir(`<h2>Mettre au menu</h2><p><b>${esc(maj(n))}</b></p><form data-f="plan" data-n="${esc(n)}"><div class="deux"><label class="ch">Jour<input type="date" name="k" required value="${auj()}"></label><label class="ch">Repas<select name="m"><option value="midi">Midi</option><option value="soir" ${cfg.repas==='soir'?'selected':''}>Soir</option></select></label></div><div class="actions"><button class="btn p">Enregistrer</button><button type="button" class="btn" data-a="fermer">Annuler</button></div></form>`);$('form',dlg)._ing=ing||''}
 function versCourses(t){let n=0;for(const l of String(t||'').split(/\n/))if(l.trim()){ajouterArticle(l.replace(/^\s*[-•*]\s*/,''),'','',true);n++}return n}
 const realises=()=>{const g={};for(const x of Object.values(items))if(x.t==='r'&&!x.d&&valide(x)&&fait(x)&&x.j<=auj()){const c=sansAccent(x.n),y=g[c]??={n:x.n,nb:0,j:'',ing:''};y.nb++;if(x.j>=y.j){y.j=x.j;y.n=x.n;y.ing=x.ing||y.ing}}return Object.values(g).sort((a,b)=>b.j.localeCompare(a.j))};
 function vueRecettes(){
   const q=sansAccent(filtreRec),l=recettes().filter(x=>!q||sansAccent(x.n+' '+(x.ing||'')).includes(q));
-  return `<div class="actions" style="margin:0 0 12px">${droit('r')>=2?'<button class="btn p" data-a="nouvrec">+ Ajouter une recette</button>':''}<button class="btn" data-a="cherche">Chercher sur internet</button>${droit('r')>=2?'<button class="btn" data-a="trouve">Enregistrer un lien</button>':''}</div>${recettes().length>5?`<input id="frec" value="${esc(filtreRec)}" placeholder="Nom ou ingrédient" aria-label="Filtrer les recettes" autocomplete="off" style="margin-bottom:12px">`:''}
-  ${l.map(x=>`<button class="rec" data-a="voirrec" data-id="${esc(x.id)}"><span><b>${esc(maj(x.n))}</b><small>${[x.ing?x.ing.split(/\n/).filter(y=>y.trim()).length+' ingrédients':'',x.l?'page web':''].filter(Boolean).join(' · ')||'À compléter'}</small></span></button>`).join('')||`<p class="doux">${filtreRec?'Aucune recette trouvée.':'Votre carnet est vide. Ajoutez une recette, ou collez le lien d’une page trouvée sur internet.'}</p>`}`}
+  if(cfg.triR==='note')l.sort((a,b)=>noteDe(b)-noteDe(a));
+  return `<div class="actions" style="margin:0 0 12px">${droit('r')>=2?'<button class="btn p" data-a="nouvrec">+ Ajouter une recette</button>':''}<button class="btn" data-a="cherche">Chercher sur internet</button>${droit('r')>=2?'<button class="btn" data-a="trouve">Enregistrer un lien</button>':''}</div>${recettes().length>5?`<input id="frec" value="${esc(filtreRec)}" placeholder="Nom ou ingrédient" aria-label="Filtrer les recettes" autocomplete="off" style="margin-bottom:12px">`:''}${recettes().length>1&&recettes().some(noteDe)?`<div class="choix" role="group" aria-label="Ordre des recettes">${[['','Par nom'],['note','Mieux notées']].map(([k,n])=>`<button class="btn" data-a="trirec" data-n="${k}" aria-pressed="${k===(cfg.triR||'')}">${n}</button>`).join('')}</div>`:''}
+  ${l.map(x=>`<button class="rec" data-a="voirrec" data-id="${esc(x.id)}"><span><b>${esc(maj(x.n))}</b><small>${[x.ing?(n=>n+' ingrédient'+(n>1?'s':''))(x.ing.split(/\n/).filter(y=>y.trim()).length):'',x.l?'page web':''].filter(Boolean).join(' · ')||'À compléter'}</small></span>${etoiles(x)}</button>`).join('')||`<p class="doux">${filtreRec?'Aucune recette trouvée.':'Votre carnet est vide. Ajoutez une recette, ou collez le lien d’une page trouvée sur internet.'}</p>`}`}
 function vueFaits(){
-  return `<p class="doux petit">Les menus passés sont gardés ici. Touchez-en un pour le remettre au menu.</p>${realises().slice(0,200).map(x=>`<button class="rec" data-a="refaire" data-n="${esc(x.n)}"><span><b>${esc(maj(x.n))}</b><small>${x.j===auj()?'Aujourd’hui':'Le '+fmt(x.j,{day:'numeric',month:'long',year:'numeric'})}${x.nb>1?`, ${x.nb} fois`:''}</small></span></button>`).join('')||'<p class="doux">Aucun menu réalisé pour le moment.</p>'}`}
+  return `<p class="doux petit">Les menus passés sont gardés ici. Touchez-en un pour le remettre au menu.</p>${realises().slice(0,200).map(x=>`<button class="rec" data-a="refaire" data-n="${esc(x.n)}"><span><b>${esc(maj(x.n))}</b><small>${x.j===auj()?'Aujourd’hui':'Le '+fmt(x.j,{day:'numeric',month:'long',year:'numeric'})}${x.nb>1?`, ${x.nb} fois`:''}</small></span>${etoiles(recetteDe(x.n))}</button>`).join('')||'<p class="doux">Aucun menu réalisé pour le moment.</p>'}`}
 function formRepas(k,m){
   const x=repas(k,m),nom=MOM.find(y=>y[0]===m)[1];
   const rec=x&&recetteDe(x.n);
@@ -757,7 +765,7 @@ agenda(){const a=auj(),d=duJour(a),q=[];
   return `<header><h2 style="flex:1">Aujourd’hui</h2>${btnMoi()}${droit('a')<2?'':`<button class="btn p" data-a="nouv" data-k="${a}" aria-label="Nouvel événement">+ Ajouter</button>`}</header><div class="corps">${d.map(htmlEv).join('')||'<p class="doux">Rien de prévu.</p>'}${q.map(([k,e],i)=>(i&&q[i-1][0]===k?'':`<h3>${long(k)}</h3>`)+htmlEv(e)).join('')}</div>`},
 courses(){const l=trie(tous('c').filter(x=>!x.ok));
   return `<header><h2>Courses <span class="doux">${l.length||''}</span></h2><button class="lien" data-v="courses">Tout voir</button></header>${formAjout()}<div class="corps">${l.map(ligneArt).join('')||'<p class="doux">La liste est vide.</p>'}</div>`},
-menus(){const a=auj();return `<header><h2>Menus</h2><button class="lien" data-v="menus">Semaine</button></header><div class="corps">${[0,1,2,3,4,5,6].map(i=>dec(a,i)).map(k=>`<div class="jourm"><h2>${long(k).replace(/ \d+ .*/,'')}</h2>${MOM.map(([m,n])=>caseRepas(k,m,n)).join('')}</div>`).join('')}</div>`},
+menus(){const a=auj();return `<header><h2>Menus</h2><button class="lien" data-v="menus">Semaine</button></header><div class="corps">${[0,1,2,3,4,5,6].map(i=>dec(a,i)).map(k=>`<div class="jourm${cfg.repas?' un':''}"><h2>${long(k).replace(/ \d+ .*/,'')}</h2>${momVus().map(([m,n])=>caseRepas(k,m,n)).join('')}</div>`).join('')}</div>`},
 applis:()=>`<header><h2>Applications</h2>${htmlEtat()}</header><div class="corps"><div class="apps">${htmlRacc()}</div></div>`};
 let gl=null;
 /* ---------- ordre des onglets (propre à l'appareil) ---------- */
@@ -1047,8 +1055,8 @@ menus(){
   const ch=`<div class="choix" role="group" aria-label="Menus">${[['semaine','Semaine'],['recettes','Recettes'],['faits','Réalisés']].map(([k,n])=>`<button class="btn" data-a="modemenu" data-n="${k}" aria-pressed="${k===modeMenu}">${n}</button>`).join('')}</div>`;
   if(modeMenu!=='semaine')return `<div class="tete"><h1>${modeMenu==='recettes'?'Recettes':'Menus réalisés'}</h1>${htmlEtat()}</div>${ch}${modeMenu==='recettes'?vueRecettes():vueFaits()}`;
   const d=semaine||=lundi(auj()),f=dec(d,6);
-  return `<div class="tete ag"><h1>${d===lundi(auj())?'Cette semaine':d===dec(lundi(auj()),7)?'Semaine prochaine':`Du ${fmt(d,{day:'numeric',month:'short'})} au ${fmt(f,{day:'numeric',month:'short'})}`}</h1>${htmlEtat()}<button class="btn ic" data-a="sem" data-n="-7" aria-label="Semaine précédente">‹</button><button class="btn" data-a="sem" data-n="0">Auj.</button><button class="btn ic" data-a="sem" data-n="7" aria-label="Semaine suivante">›</button></div>${ch}
-  <div class="sem">${[0,1,2,3,4,5,6].map(i=>dec(d,i)).map(k=>`<section class="jourm ${k===auj()?'auj':''}"><h2>${fmt(k,{weekday:'long',day:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h2>${MOM.map(([m,n])=>caseRepas(k,m,n)).join('')}</section>`).join('')}</div><button class="btn p finir" style="margin-top:14px" data-a="cherche">Chercher les recettes sur internet</button>`},
+  return `<div class="tete ag"><h1>${d===lundi(auj())?'Cette semaine':d===dec(lundi(auj()),7)?'Semaine prochaine':`Du ${fmt(d,{day:'numeric',month:'short'})} au ${fmt(f,{day:'numeric',month:'short'})}`}</h1>${htmlEtat()}<button class="btn ic" data-a="sem" data-n="-7" aria-label="Semaine précédente">‹</button><button class="btn" data-a="sem" data-n="0">Auj.</button><button class="btn ic" data-a="sem" data-n="7" aria-label="Semaine suivante">›</button></div>${ch}<div class="choix" role="group" aria-label="Repas affichés">${[['','Midi et soir'],...MOM].map(([k,n])=>`<button class="btn" data-a="repasvus" data-n="${k}" aria-pressed="${k===(cfg.repas||'')}">${n}</button>`).join('')}</div>
+  <div class="sem">${[0,1,2,3,4,5,6].map(i=>dec(d,i)).map(k=>`<section class="jourm ${k===auj()?'auj':''}${cfg.repas?' un':''}"><h2>${fmt(k,{weekday:'long',day:'numeric'}).replace(/^./,c=>c.toUpperCase())}</h2>${momVus().map(([m,n])=>caseRepas(k,m,n)).join('')}</section>`).join('')}</div><button class="btn p finir" style="margin-top:14px" data-a="cherche">Chercher les recettes sur internet</button>`},
 courses(){
   if(modeListe)return listeMagasin();
   const l=trie(tous('c')),f=l.filter(x=>!x.ok),o=l.filter(x=>x.ok),ligne=ligneArt;
@@ -1258,6 +1266,9 @@ const A={
   ong(d){const l=ordreOnglets(),i=+d.i,j=i+ +d.n;if(l[j]){[l[i],l[j]]=[l[j],l[i]];cfg.onglets=l;saveCfg();rendre();$(`[data-a=ong][data-i="${j}"][data-n="${d.n}"]`)?.focus()}}, ong0(){delete cfg.onglets;saveCfg();rendre()},
   exnotif(){const p=membres().find(m=>m.id!==cfg.moi)?.id;afficherMsg({par:p,t:'c',sup:0,txt:phrase({x:{t:'c',n:'Pommes',q:'2 kg'},sup:0})});setTimeout(()=>afficherMsg({par:p,t:'e',sup:1,txt:phrase({x:{t:'e',n:'Dentiste',j:dec(auj(),1),h:'09:15'},sup:1})}),900);if(notif().son){audio();setTimeout(()=>{note(740,0,.35,.25);note(988,.14,.5,.25)},60)}},
   async collerlien(){const f=$('form',dlg);try{const l=lienDans(await navigator.clipboard.readText());if(!l)return dire('Aucun lien copié pour le moment');f.l.value=l;if(!f.n.value.trim())f.n.value=nomDepuisLien(l)}catch{f.l.focus();dire('Appuyez longuement dans le champ, puis Coller')}}, trouve(){formTrouve('')},
+  repasvus(d){cfg.repas=d.n;saveCfg();rendre()}, trirec(d){cfg.triR=d.n;saveCfg();rendre()},
+  // Toucher de nouveau la même étoile retire la note
+  noterec(d){const x=items[d.id],n=+d.n===noteDe(x)?0:+d.n,y={...x,no:n};if(!n)delete y.no;if(sauver(d.id,y)===false)return;const z=$('.noter',dlg);if(z)z.outerHTML=etoilesChoix(d.id);if(vue==='menus')rendre();$(`.noter [data-n="${d.n}"]`,dlg)?.focus()},
   modemenu(d){modeMenu=d.n;rendre();scrollTo(0,0)}, cherche(){formCherche(platsSemaine(),false)}, cherche1(d){formCherche([d.n],true)},
   voirrec(d){ficheRecette(d.id)}, nouvrec(){formRecette('')}, modrec(d){formRecette(d.id)}, lienrec(d){const u=items[d.id].l;if(/^https?:\/\//i.test(u))ouvrirWeb(u)},
   planrec(d){const x=items[d.id];formPlan(x.n,x.ing)}, refaire(d){if(droit('r')<2)return;const x=realises().find(y=>y.n===d.n),c=recetteDe(d.n);formPlan(d.n,c?.ing||x?.ing)},
@@ -1361,8 +1372,8 @@ document.addEventListener('submit',async e=>{
     if(sauver(c?.id||'k'+alea(8),c?{...items[c.id],l}:{t:'k',n:maj(d.n),l,cr:cfg.moi||''})===false)return;fermer();vue='menus';modeMenu='recettes';rendre();dire(c?'Lien ajouté à la recette':'Recette enregistrée')}
   else if(t==='recette'){if(!d.n)return;if(d.l){if(!/^https?:\/\//i.test(d.l))d.l='https://'+d.l;try{new URL(d.l)}catch{return dire('Lien incorrect')}}
     const id=f.dataset.id||'k'+alea(8);if(!f.dataset.id&&recetteDe(d.n))return dire('Une recette porte déjà ce nom');
-    if(sauver(id,{t:'k',n:maj(d.n),l:d.l,ing:d.ing,et:d.et,cr:items[id]?.cr||cfg.moi||''})===false)return;fermer();modeMenu='recettes';if(vue==='menus')rendre();dire('Recette enregistrée')}
-  else if(t==='plan'){const a=repas(d.k,d.m),n=f.dataset.n,ing=f._ing,ok=()=>{if(sauver(idRepas(d.k,d.m),{t:'r',j:d.k,m:d.m,n:maj(n),ing,cr:cfg.moi||''})===false)return;if(dlg.open)fermer();modeMenu='semaine';semaine=lundi(d.k);vue='menus';rendre();dire('Ajouté au menu')};
+    if(sauver(id,{...(noteDe(items[id])?{no:noteDe(items[id])}:{}),t:'k',n:maj(d.n),l:d.l,ing:d.ing,et:d.et,cr:items[id]?.cr||cfg.moi||''})===false)return;fermer();modeMenu='recettes';if(vue==='menus')rendre();dire('Recette enregistrée')}
+  else if(t==='plan'){const a=repas(d.k,d.m),n=f.dataset.n,ing=f._ing,ok=()=>{if(sauver(idRepas(d.k,d.m),{t:'r',j:d.k,m:d.m,n:maj(n),ing,cr:cfg.moi||''})===false)return;if(dlg.open)fermer();if(cfg.repas&&cfg.repas!==d.m){cfg.repas='';saveCfg()}modeMenu='semaine';semaine=lundi(d.k);vue='menus';rendre();dire('Ajouté au menu')};
     if(a)confirmer(`Remplacer « ${a.n} » ?`,ok,'Remplacer');else ok()}
   else if(t==='repas'){if(!d.n)return;const{k,m}=f.dataset;if(sauver(idRepas(k,m),{t:'r',j:k,m,n:maj(d.n),ing:d.ing,ok:d.ok?1:k<auj()?items[idRepas(k,m)]?.ok:'',cr:cfg.moi||''})===false)return;
     const n=d.aj?versCourses(d.ing):0;
